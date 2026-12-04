@@ -137,3 +137,25 @@ WHO CAN DO WHAT
    others who can see it, view only.
  - Users get these roles in Supabase > profiles > role
    (e.g. store_controller, workshop_supervisor).
+
+
+=========================================================
+UPDATE 2f - Job cards, Documents, Alerts, Users & roles, My Work
+=========================================================
+RUN supabase/phase6.sql FIRST (Supabase > SQL Editor > New query > Run).
+Then: npm install, npm run build, git add -A, git commit -m "Phase 2f", git push.
+
+JOB CARDS: a card per workshop job (client, project, assigned person,
+ due date, priority, status Open > In progress > Waiting > Done >
+ Invoiced, amount quoted, labour cost per hour). Inside a card: log hours,
+ issue materials from Stock (deducted from stock and costed to the job),
+ see total cost and margin versus the quote, print the job card.
+DOCUMENTS: upload drawings, contracts, certificates, photos (max 10 MB each)
+ per project/client; search, filter, open and delete.
+NEEDS ATTENTION (Dashboard): overdue invoices, quotes expiring, low stock,
+ asset services due, late jobs, finished jobs not invoiced. Click to open.
+USERS (admin only): change anybody's role. New people: create them in Supabase
+ > Authentication > Users, they appear after their first sign-in.
+MY WORK (role "employee"): the person sees only their own timesheet (can fill
+ in their hours) and their own finalised payslips. Their e-mail on their
+ login must match the e-mail on their record in HR > Employees.

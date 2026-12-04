@@ -9,11 +9,16 @@ import SteelModule, { SteelQuoteDoc, SteelBreakdownDoc } from './modules/steel.j
 import ContractorsModule from './modules/contractors.jsx';
 import StockModule, { StockListDoc } from './modules/stock.jsx';
 import AssetsModule from './modules/assets.jsx';
+import JobsModule, { JobCardDoc } from './modules/jobs.jsx';
+import DocumentsModule from './modules/documents.jsx';
+import UsersModule from './modules/users.jsx';
+import MyWorkModule from './modules/mywork.jsx';
+import AlertsPanel from './modules/alerts.jsx';
 import ProjectsModule from './modules/projects.jsx';
 import HRModule, { PayslipDoc, PayrollSummaryDoc, TimesheetDoc } from './modules/hr.jsx';
 import { BrandingContext, useBranding, BrandingTab, cacheLogo, cachedLogo } from './branding.jsx';
 import { DEFAULT_BRANDING } from './defaultBranding.js';
-import { tabsForRole, canEditModule } from './roles.js';
+import { tabsForRole, canEditModule, normaliseRole } from './roles.js';
 import { FilterBar, EMPTY_FILTER, applyFilter, getTheme, setTheme, toNum, fmtQtyShown, COLORS, uid, fmtMoney, todayISO, Card, SectionTitle, StatBlock, Button, Label, inputStyle } from './ui.jsx';
 // ---------- Design tokens ----------
 
@@ -61,6 +66,7 @@ const [authChecked, setAuthChecked] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [userRole, setUserRole] = useState(null);
   const [userEmail, setUserEmail] = useState(null);
+  const [userId, setUserId] = useState(null);
   const [companySettingsId, setCompanySettingsId] = useState(null);
   const [vatRegistered, setVatRegistered] = useState(false);
   const [vatRate, setVatRate] = useState(15);
@@ -107,6 +113,7 @@ const [authChecked, setAuthChecked] = useState(false);
   }, []);
 
   async function fetchUserRole(userId) {
+    setUserId(userId);
     const { data, error } = await supabase.from('profiles').select('role').eq('id', userId).single();
     if (!error && data) setUserRole(data.role);
   }
@@ -456,8 +463,12 @@ const [authChecked, setAuthChecked] = useState(false);
     { id: "contractors", label: "Contractors" },
     { id: "stock", label: "Stock" },
     { id: "assets", label: "Assets" },
+    { id: "jobs", label: "Job Cards" },
+    { id: "documents", label: "Documents" },
+    { id: "mywork", label: "My Work" },
     { id: "hr", label: "HR & Payroll" },
     { id: "branding", label: "Branding" },
+    { id: "users", label: "Users" },
   ];
   const allowedTabs = tabsForRole(userRole);
   const visibleTabs = tabs.filter(t => allowedTabs.includes(t.id));
@@ -506,7 +517,7 @@ if (!authChecked) return null;
         {!loaded ? null : !visibleTabs.some(t => t.id === tab) ? (
           <Card>You do not have access to this section.</Card>
         ) : tab === "dashboard" ? (
-          <Dashboard setTab={setTab} canSee={id => allowedTabs.includes(id)} transactions={transactions} invoices={invoices} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} onUpdateSettings={updateCompanySettings} />
+          <Dashboard quotes={quotes} allowedTabs={allowedTabs} setTab={setTab} canSee={id => allowedTabs.includes(id)} transactions={transactions} invoices={invoices} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} onUpdateSettings={updateCompanySettings} />
         ) : tab === "transactions" ? (
           <TransactionsTab
             transactions={transactions}
@@ -536,6 +547,14 @@ if (!authChecked) return null;
           <HRModule canEdit={canEditModule(userRole, "hr")} addTransaction={addTransaction} onPrint={setPrintTarget} />
         ) : tab === "branding" ? (
           <BrandingTab key={branding.id || "default"} branding={branding} onSave={saveBranding} canEdit={canEditModule(userRole, "branding")} />
+        ) : tab === "jobs" ? (
+          <JobsModule projects={projects} canEdit={canEditModule(userRole, "jobs")} canUseStock={canEditModule(userRole, "jobs") && ["admin", "finance_manager", "workshop_supervisor", "project_manager"].includes(normaliseRole(userRole))} onPrint={setPrintTarget} />
+        ) : tab === "documents" ? (
+          <DocumentsModule projects={projects} userEmail={userEmail} canEdit={canEditModule(userRole, "documents")} />
+        ) : tab === "users" ? (
+          <UsersModule myId={userId} />
+        ) : tab === "mywork" ? (
+          <MyWorkModule userEmail={userEmail} onPrint={setPrintTarget} />
         ) : tab === "stock" ? (
           <StockModule projects={projects} canEdit={canEditModule(userRole, "stock")} onPrint={setPrintTarget} />
         ) : tab === "assets" ? (
@@ -649,6 +668,7 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
       {target.type === "quote" && <QuoteDoc {...target.payload} vatRegistered={vatRegistered} vatRate={vatRate} />}
       {target.type === "clientStatement" && <ClientStatementDoc {...target.payload} />}
       {target.type === "payslip" && <PayslipDoc {...target.payload} />}
+      {target.type === "jobCard" && <JobCardDoc {...target.payload} />}
       {target.type === "stockList" && <StockListDoc {...target.payload} />}
       {target.type === "timesheet" && <TimesheetDoc {...target.payload} />}
       {target.type === "payrollSummary" && <PayrollSummaryDoc {...target.payload} />}
@@ -1150,7 +1170,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
   );
 }
 // ---------- Dashboard ----------
-function Dashboard({ transactions, invoices, vatRegistered, vatRate, vatNumber, onUpdateSettings, setTab, canSee }) {
+function Dashboard({ quotes, allowedTabs, transactions, invoices, vatRegistered, vatRate, vatNumber, onUpdateSettings, setTab, canSee }) {
   const B = useBranding();
   const [vatForm, setVatForm] = useState({ vatRegistered, vatRate, vatNumber });
   const now = new Date();
@@ -1196,6 +1216,7 @@ function Dashboard({ transactions, invoices, vatRegistered, vatRate, vatNumber, 
         </div>
         {setTab && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>{quick.map(([t, l], i) => <Button key={t} variant={i === 1 ? "primary" : "secondary"} onClick={() => setTab(t)}>+ {l}</Button>)}</div>}
       </div>
+      <AlertsPanel invoices={invoices} quotes={quotes} allowed={allowedTabs || []} setTab={setTab} />
       <Card>
         <SectionTitle>Company settings</SectionTitle>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
