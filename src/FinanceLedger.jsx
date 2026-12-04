@@ -7,6 +7,8 @@ import {
 import { supabase } from './supabaseClient';
 import SteelModule, { SteelQuoteDoc, SteelBreakdownDoc } from './modules/steel.jsx';
 import ContractorsModule from './modules/contractors.jsx';
+import StockModule, { StockListDoc } from './modules/stock.jsx';
+import AssetsModule from './modules/assets.jsx';
 import ProjectsModule from './modules/projects.jsx';
 import HRModule, { PayslipDoc, PayrollSummaryDoc, TimesheetDoc } from './modules/hr.jsx';
 import { BrandingContext, useBranding, BrandingTab, cacheLogo, cachedLogo } from './branding.jsx';
@@ -452,6 +454,8 @@ const [authChecked, setAuthChecked] = useState(false);
     { id: "projects", label: "Projects" },
     { id: "steel", label: "Steel Costing" },
     { id: "contractors", label: "Contractors" },
+    { id: "stock", label: "Stock" },
+    { id: "assets", label: "Assets" },
     { id: "hr", label: "HR & Payroll" },
     { id: "branding", label: "Branding" },
   ];
@@ -532,6 +536,10 @@ if (!authChecked) return null;
           <HRModule canEdit={canEditModule(userRole, "hr")} addTransaction={addTransaction} onPrint={setPrintTarget} />
         ) : tab === "branding" ? (
           <BrandingTab key={branding.id || "default"} branding={branding} onSave={saveBranding} canEdit={canEditModule(userRole, "branding")} />
+        ) : tab === "stock" ? (
+          <StockModule projects={projects} canEdit={canEditModule(userRole, "stock")} onPrint={setPrintTarget} />
+        ) : tab === "assets" ? (
+          <AssetsModule canEdit={canEditModule(userRole, "assets")} />
         ) : tab === "contractors" ? (
           <ContractorsModule projects={projects} addTransaction={addTransaction} canEdit={canEditModule(userRole, "contractors")} />
         ) : (
@@ -641,6 +649,7 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
       {target.type === "quote" && <QuoteDoc {...target.payload} vatRegistered={vatRegistered} vatRate={vatRate} />}
       {target.type === "clientStatement" && <ClientStatementDoc {...target.payload} />}
       {target.type === "payslip" && <PayslipDoc {...target.payload} />}
+      {target.type === "stockList" && <StockListDoc {...target.payload} />}
       {target.type === "timesheet" && <TimesheetDoc {...target.payload} />}
       {target.type === "payrollSummary" && <PayrollSummaryDoc {...target.payload} />}
       {target.type === "steelQuote" && <SteelQuoteDoc {...target.payload} />}

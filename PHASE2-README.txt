@@ -107,3 +107,33 @@ It only adds the timesheets table. Then install the code as usual.
    Save, and Print (with signature lines). In the payroll press
    "Fill days/hours from timesheets"; new payrolls use timesheet
    totals automatically.
+
+
+=========================================================
+UPDATE 2e - Stock & Inventory, Assets register
+=========================================================
+RUN supabase/phase5.sql FIRST (Supabase > SQL Editor > New query > Run).
+Then install the code as usual (npm install, npm run build, git push).
+
+STOCK (new tab)
+ - + New item (code, name, category, unit, location, minimum level).
+ - "Stock in" when material arrives (cost per unit; the average cost
+   updates automatically), "Stock out" when material is used (pick the
+   project it was used on), "Adjust" for stock-takes.
+ - Items at or below the minimum show LOW / OUT. Tick "Low stock only"
+   to see an order list. Stock value is shown at the top.
+ - Movements tab: full history, search by item/project/reference and
+   filter by month. Print the stock list or export CSV.
+ASSETS (new tab)
+ - Register of machines, tools and vehicles with serial number,
+   location, who has it, status (Active / In repair / Retired).
+ - Set "service every N days" and the last service date; the next
+   service date is worked out. OVERDUE and DUE SOON (30 days) show in
+   the list. Press "Serviced today" after a service.
+WHO CAN DO WHAT
+ - Stock: admin, finance manager and store controller can change;
+   project manager and workshop supervisor can view.
+ - Assets: admin, finance manager and workshop supervisor can change;
+   others who can see it, view only.
+ - Users get these roles in Supabase > profiles > role
+   (e.g. store_controller, workshop_supervisor).

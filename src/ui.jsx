@@ -171,9 +171,9 @@ export function applyFilter(list, f, dateKey, clientKey, textKeys) {
     return true;
   });
 }
-export function FilterBar({ f, setF, names, total, shown, clientLabel = "Client", textPlaceholder = "Search…", extra }) {
+export function FilterBar({ f, setF, names, total, shown, clientLabel = "Client", textPlaceholder = "Search…", extra, showMonth = true }) {
   const uniq = [...new Set(names.filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  const active = f.text || f.client || f.month;
+  const active = f.text || f.client || (showMonth && f.month);
   const box = { ...inputStyle, width: "auto", padding: "7px 10px" };
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", margin: "4px 0 14px" }}>
@@ -182,7 +182,7 @@ export function FilterBar({ f, setF, names, total, shown, clientLabel = "Client"
         <option value="">All {clientLabel.toLowerCase()}s</option>
         {uniq.map(n => <option key={n} value={n}>{n}</option>)}
       </select>
-      <input type="month" value={f.month} onChange={e => setF({ ...f, month: e.target.value })} style={box} title="Show only this month" />
+      {showMonth && <input type="month" value={f.month} onChange={e => setF({ ...f, month: e.target.value })} style={box} title="Show only this month" />}
       {extra}
       {active && <Button variant="secondary" style={{ padding: "6px 14px" }} onClick={() => setF(EMPTY_FILTER)}>Clear</Button>}
       <span style={{ fontSize: 12, color: COLORS.textMute }}>{shown} of {total}</span>
