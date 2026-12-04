@@ -2,22 +2,40 @@ import React from "react";
 
 // Shared UI primitives and helpers (extracted from FinanceLedger so every module can use them)
 export const COLORS = {
-  ink: "#1D2331",
-  inkSoft: "#31452C",
-  paper: "#F7F8F1",
-  paperDark: "#E9F2DD",
-  paperCard: "#FFFEFA",
-  line: "#E4E5D9",
-  brass: "#4E7A3A",        // main green accent (links, active chips)
-  brassSoft: "#7C8376",
-  lime: "#D7F16B",         // primary button
-  green: "#3F7A5C",
-  greenSoft: "#E9F2DD",
-  rust: "#A6472D",
-  rustSoft: "#FBE6E1",
-  textMain: "#20271E",
-  textMute: "#7C8376",
+  ink: "var(--c-ink)",
+  inkSoft: "var(--c-inkSoft)",
+  paper: "var(--c-paper)",
+  paperDark: "var(--c-paperDark)",
+  paperCard: "var(--c-paperCard)",
+  line: "var(--c-line)",
+  brass: "var(--c-brass)",
+  brassSoft: "var(--c-brassSoft)",
+  lime: "var(--c-lime)",
+  green: "var(--c-green)",
+  greenSoft: "var(--c-greenSoft)",
+  rust: "var(--c-rust)",
+  rustSoft: "var(--c-rustSoft)",
+  textMain: "var(--c-textMain)",
+  textMute: "var(--c-textMute)",
+  field: "var(--c-field)",
+  btnText: "var(--c-btnText)",
 };
+
+// ---- Light / dark theme: colours are CSS variables; the choice is remembered in this browser ----
+const THEME_CSS = `:root{--c-ink:#1D2331;--c-inkSoft:#31452C;--c-paper:#F7F8F1;--c-paperDark:#E9F2DD;--c-paperCard:#FFFEFA;--c-line:#E4E5D9;--c-brass:#4E7A3A;--c-brassSoft:#7C8376;--c-lime:#D7F16B;--c-green:#3F7A5C;--c-greenSoft:#E9F2DD;--c-rust:#A6472D;--c-rustSoft:#FBE6E1;--c-textMain:#20271E;--c-textMute:#7C8376;--c-field:#FFFFFF;--c-btnText:#1D2331;color-scheme:light}
+:root[data-theme="dark"]{--c-ink:#E8ECE3;--c-inkSoft:#C9D6C0;--c-paper:#14181F;--c-paperDark:#1F2630;--c-paperCard:#1B212B;--c-line:#2E3744;--c-brass:#8FC46F;--c-brassSoft:#98A18F;--c-lime:#D7F16B;--c-green:#6FC59A;--c-greenSoft:#1E3328;--c-rust:#E58A6E;--c-rustSoft:#3A2420;--c-textMain:#E3E8DE;--c-textMute:#98A39A;--c-field:#10141A;--c-btnText:#1D2331;color-scheme:dark}
+@media print{:root,:root[data-theme="dark"]{--c-ink:#1D2331;--c-inkSoft:#31452C;--c-paper:#F7F8F1;--c-paperDark:#E9F2DD;--c-paperCard:#FFFEFA;--c-line:#E4E5D9;--c-brass:#4E7A3A;--c-brassSoft:#7C8376;--c-lime:#D7F16B;--c-green:#3F7A5C;--c-greenSoft:#E9F2DD;--c-rust:#A6472D;--c-rustSoft:#FBE6E1;--c-textMain:#20271E;--c-textMute:#7C8376;--c-field:#FFFFFF;--c-btnText:#1D2331;color-scheme:light}}
+body{background:var(--c-paper)}`;
+export function getTheme() { try { return localStorage.getItem("ledger-theme") === "dark" ? "dark" : "light"; } catch { return "light"; } }
+export function setTheme(t) {
+  try { localStorage.setItem("ledger-theme", t); } catch {}
+  if (typeof document !== "undefined") document.documentElement.setAttribute("data-theme", t);
+}
+if (typeof document !== "undefined" && !document.getElementById("ledger-theme-css")) {
+  const st = document.createElement("style"); st.id = "ledger-theme-css"; st.textContent = THEME_CSS; document.head.appendChild(st);
+  document.documentElement.setAttribute("data-theme", getTheme());
+}
+
 
 export function uid() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -65,8 +83,8 @@ export function StatBlock({ label, value, color }) {
 }
 
 export function Button({ children, onClick, variant = "primary", type = "button", style }) {
-  const bg = variant === "primary" ? COLORS.lime : "#fff";
-  const color = variant === "primary" ? COLORS.ink : variant === "danger" ? COLORS.rust : COLORS.ink;
+  const bg = variant === "primary" ? COLORS.lime : COLORS.field;
+  const color = variant === "primary" ? COLORS.btnText : variant === "danger" ? COLORS.rust : COLORS.ink;
   const border = variant === "primary" ? "none" : `1px solid ${variant === "danger" ? COLORS.rust : COLORS.line}`;
   return (
     <button
@@ -94,7 +112,7 @@ export const inputStyle = {
   padding: "9px 12px",
   fontSize: 13,
   fontFamily: "'DM Sans', 'Inter', sans-serif",
-  background: "#fff",
+  background: COLORS.field,
   color: COLORS.textMain,
   width: "100%",
   boxSizing: "border-box",
@@ -109,7 +127,7 @@ export function Field({ label, children, style }) {
 }
 
 export function Badge({ children, color }) {
-  return <span className="ledger-mono" style={{ fontSize: 11, padding: "2px 8px", borderRadius: 10, background: (color || COLORS.textMute) + "22", color: color || COLORS.textMute, fontWeight: 600 }}>{children}</span>;
+  return <span className="ledger-mono" style={{ fontSize: 11, padding: "2px 8px", borderRadius: 10, background: `color-mix(in srgb, ${color || COLORS.textMute} 16%, transparent)`, color: color || COLORS.textMute, fontWeight: 600 }}>{children}</span>;
 }
 
 export function Th({ children, right }) {

@@ -56,3 +56,34 @@ STEP 2 - UPDATE THE CODE
 IF THE BRANDING TAB IS EMPTY OR A TAB IS MISSING
 - Make sure phase2.sql ran without errors.
 - Your own user must have role "admin" in Supabase > Table Editor > profiles.
+
+
+=========================================================
+UPDATE 2c - Estimates as worksheets, Macsteel + fasteners, dark theme
+=========================================================
+NO new SQL is needed for this update.
+
+1. STEEL ESTIMATES ARE NOW WORKSHEETS ONLY
+   - The separate "Quotation" tab inside Steel Costing is gone.
+   - In Costing (or in the Estimates list) press "Create quotation".
+     A normal quotation is made in the main Quotes tab with the next
+     SQ number (same numbering as all your other quotes). Edit/print/
+     send/copy-to-invoice it there. Valid-days comes from Defaults.
+   - The estimate list shows which quotation was made from it.
+   - After revising an estimate you can press Create quotation again
+     (it asks first) to make a new quotation.
+
+2. MATERIAL LIST (Macsteel + fasteners)
+   - The price list now holds 1839 items: Macsteel lists, special steel
+     round bars, and 60 fasteners (priced PER PIECE).
+   - It loads automatically the first time you open Steel Costing if
+     the list is empty. If you already loaded the old list, go to
+     Price list > "Add missing items from Macsteel lists" (your own
+     edits and items are kept).
+   - IMPORTANT: Macsteel prices in the files are old (2014/2017) and the
+     fastener prices are estimates (M22-M30 especially). Please update
+     prices in Steel Costing > Price list.
+
+3. DARK THEME
+   - Button at the top right: "Dark" / "Bright". Your choice is
+     remembered on that computer/browser. Printing is always bright.

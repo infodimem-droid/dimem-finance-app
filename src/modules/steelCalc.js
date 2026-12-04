@@ -28,7 +28,7 @@ export function materialToLine(m) {
   const ea = m.unit === "ea";
   return {
     desc: m.name, code: m.code || "", cat: m.category, unit: m.unit,
-    len: ea ? n(m.len) : 6, qty: 1, mass: n(m.mass), rate: n(m.price), orig: n(m.price),
+    len: ea ? n(m.len) : m.unit === "pc" ? 0 : 6, qty: 1, mass: n(m.mass), rate: n(m.price), orig: n(m.price),
     galv: false, gr: null,
   };
 }
@@ -36,9 +36,10 @@ export function materialToLine(m) {
 export function calcSection(est, s) {
   const gr = l => (l.gr === "" || l.gr == null ? n(est.galv) : n(l.gr));
   const m = s.mats.map(l => {
-    const meters = n(l.len) * n(l.qty);
-    const kg = l.unit === "ea" ? n(l.qty) * n(l.mass) : meters * n(l.mass);
-    const cost = kg * n(l.rate);
+    // unit "pc" = priced per piece (fasteners etc.): cost = qty x price each; "ea" = sold by weight, mass per piece; "m" = per metre
+    const meters = l.unit === "pc" ? 0 : n(l.len) * n(l.qty);
+    const kg = l.unit === "pc" || l.unit === "ea" ? n(l.qty) * n(l.mass) : meters * n(l.mass);
+    const cost = l.unit === "pc" ? n(l.qty) * n(l.rate) : kg * n(l.rate);
     const g = gr(l);
     return { meters, kg, cost, gr: g, galv: l.galv ? kg * g : 0 };
   });
@@ -113,6 +114,7 @@ export function searchMaterials(materials, text, category, limit = 400) {
 
 export function lineFormula(l, c) {
   const f = (v, d = 2) => (Number(v) || 0).toLocaleString("en-ZA", { minimumFractionDigits: d, maximumFractionDigits: d });
+  if (l.unit === "pc") return `${f(l.qty)} × R${f(l.rate)} each`;
   return l.unit === "ea"
     ? `${f(l.qty)} ea × ${f(l.mass, 3)} kg = ${f(c.kg)} kg × R${f(l.rate)}`
     : `${f(l.len)} m × ${f(l.qty)} = ${f(c.meters)} m × ${f(l.mass, 3)} kg/m = ${f(c.kg)} kg × R${f(l.rate)}`;

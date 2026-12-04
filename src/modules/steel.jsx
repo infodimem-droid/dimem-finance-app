@@ -62,8 +62,19 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
     if (data) setSettings(data);
   }
   useEffect(() => {
-    (async () => { await Promise.all([loadEstimates(), loadMaterials(), loadSettings()]); setLoading(false); })();
+    (async () => {
+      await Promise.all([loadEstimates(), loadMaterials(), loadSettings()]);
+      setLoading(false);
+    })();
   }, []);
+
+  // First time here: the price list is empty, so fill it from the Macsteel + fasteners lists automatically.
+  const autoSeeded = useRef(false);
+  useEffect(() => {
+    if (loading || autoSeeded.current || materials.length > 0 || !canEdit) return;
+    autoSeeded.current = true;
+    importSeed(true);
+  }, [loading, materials.length, canEdit]);
 
   // ---------- autosave ----------
   useEffect(() => {
@@ -119,23 +130,26 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
   }
   function openEst(e, v = "costing") { setCurId(e.id); setSecIdx(0); setView(v); }
 
-  async function makeQuote() {
-    const C = calcEstimate(cur, effVat);
-    const items = cur.secs.flatMap((s, i) => [{ type: "section", description: s.name }, { type: "item", description: "Supply, fabricate and install", quantity: 1, unit: "Sum", unitPrice: Math.round(C.t.secs[i] * 100) / 100 }]);
+  // The estimate is only a worksheet. This turns it into a real quotation in the Quotes tab (normal SQ numbering).
+  async function makeQuote(est) {
+    const C = calcEstimate(est, effVat);
+    const items = est.secs.flatMap((s, i) => [{ type: "section", description: s.name }, { type: "item", description: "Supply, fabricate and install", quantity: 1, unit: "Sum", unitPrice: Math.round(C.t.secs[i] * 100) / 100 }]);
+    if (est.quoteRef && !window.confirm(`A quotation (${est.quoteRef}) was already made from this estimate. Create a NEW quotation anyway? (Use this after a revision.)`)) return;
     const ref = await onCreateQuote({
-      client: cur.client || "Client", project: cur.name, items, amount: Math.round(C.t.sell * 100) / 100,
-      scope: cur.scope, clientAddress: cur.caddr,
+      client: est.client || "Client", project: est.name, items, amount: Math.round(C.t.sell * 100) / 100,
+      scope: est.scope, clientAddress: est.caddr, validDays: settings?.valid_days || 30,
     });
-    if (ref) {
-      edit(e => { e.quoteRef = ref; if (e.status === "Draft") e.status = "Sent"; });
-      setMsg(`Quote ${ref} created in the Quotes tab.`);
-    } else setMsg("Could not create the quote. Please try again.");
+    if (!ref) { setMsg("Could not create the quotation. Please try again."); return; }
+    const status = est.status === "Draft" ? "Sent" : est.status;
+    setEstimates(l => l.map(x => (x.id === est.id ? { ...x, quoteRef: ref, status } : x)));
+    await supabase.from("steel_estimates").update({ quote_ref: ref, status, updated_at: new Date().toISOString() }).eq("id", est.id);
+    setMsg(`Quotation ${ref} was created. Open the Quotes tab to review, edit, print or send it.`);
   }
 
   // ---------- price list actions ----------
-  async function importSeed() {
+  async function importSeed(silent) {
     const { default: seedMaterials } = await import("../data/steelMaterials.json");
-    if (!window.confirm(`Load the ${seedMaterials.length} items from the original price lists? Existing items are kept.`)) return;
+    if (silent !== true && !window.confirm(`Add the items from the Macsteel price lists and the fasteners list that are not in your price list yet? (${seedMaterials.length} items in total; yours are kept.)`)) return;
     setMsg("Loading price list…");
     const existing = new Set(materials.map(m => m.code + "|" + m.name));
     const rows = seedMaterials.filter(m => !existing.has(m.code + "|" + m.name));
@@ -143,7 +157,7 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
       const { error } = await supabase.from("steel_materials").insert(rows.slice(i, i + 400));
       if (error) { setMsg("Import failed: " + error.message); return; }
     }
-    await loadMaterials(); setMsg(`Loaded ${rows.length} items.`);
+    await loadMaterials(); setMsg(rows.length ? `Added ${rows.length} items to the price list.` : "Your price list already has everything.");
   }
   async function saveMaterial(m) {
     const row = { category: m.category, name: m.name, code: m.code || "", mass: Number(m.mass) || 0, price: Number(m.price) || 0, unit: m.unit || "m", len: Number(m.len) || 0, source: m.source || "Manual", updated_at: new Date().toISOString() };
@@ -156,12 +170,12 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
     if (!error) setMaterials(l => l.filter(x => x.id !== m.id));
   }
   async function saveSettings(s) {
-    const { error } = await supabase.from("steel_settings").update({ markup: Number(s.markup) || 0, galv: Number(s.galv) || 0, valid_days: Number(s.valid_days) || 30, terms: s.terms }).eq("id", s.id);
+    const { error } = await supabase.from("steel_settings").update({ markup: Number(s.markup) || 0, galv: Number(s.galv) || 0, valid_days: Number(s.valid_days) || 30, terms: s.terms ?? "" }).eq("id", s.id);
     if (error) setMsg("Save failed: " + error.message); else { setSettings(s); setMsg("Settings saved."); }
   }
 
   const tabs = [
-    ["list", "Estimates"], ["costing", "Costing"], ["breakdown", "Breakdown"], ["quotation", "Quotation"], ["prices", "Price list"], ["settings", "Defaults"],
+    ["list", "Estimates"], ["costing", "Costing"], ["breakdown", "Breakdown"], ["prices", "Price list"], ["settings", "Defaults"],
   ];
 
   if (loading) return <Card>Loading steel costing…</Card>;
@@ -170,7 +184,7 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {tabs.map(([k, l]) => {
-          const needs = ["costing", "breakdown", "quotation"].includes(k) && !cur;
+          const needs = ["costing", "breakdown"].includes(k) && !cur;
           return (
             <button key={k} disabled={needs} onClick={() => setView(k)} className="ledger-btn"
               style={{ border: `1px solid ${view === k ? COLORS.brass : COLORS.line}`, background: view === k ? COLORS.brass : "transparent", color: view === k ? "#fff" : needs ? COLORS.line : COLORS.ink, borderRadius: 18, padding: "6px 16px", fontSize: 13, fontWeight: 600, cursor: needs ? "default" : "pointer" }}>
@@ -182,22 +196,9 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
       </div>
       {msg && <div style={{ background: COLORS.greenSoft, border: `1px solid ${COLORS.green}`, borderRadius: 6, padding: "8px 12px", fontSize: 13, display: "flex", justifyContent: "space-between" }}><span>{msg}</span><button onClick={() => setMsg(null)} style={{ border: 0, background: "none", cursor: "pointer" }}>✕</button></div>}
 
-      {view === "list" && <EstimateList estimates={estimates} effVat={effVat} onNew={createEstimate} onOpen={openEst} onRev={newRevision} onDelete={deleteEstimate} onStatus={setStatusDirect} canEdit={canEdit} />}
-      {view === "costing" && cur && <Costing est={cur} sec={sec} secIdx={Math.min(secIdx, cur.secs.length - 1)} setSecIdx={setSecIdx} edit={edit} editSec={editSec} effVat={effVat} materials={materials} projects={projects} settings={settings} canEdit={canEdit} goPrices={() => setView("prices")} />}
+      {view === "list" && <EstimateList estimates={estimates} effVat={effVat} onNew={createEstimate} onOpen={openEst} onRev={newRevision} onDelete={deleteEstimate} onStatus={setStatusDirect} onQuote={makeQuote} canEdit={canEdit} />}
+      {view === "costing" && cur && <Costing est={cur} sec={sec} secIdx={Math.min(secIdx, cur.secs.length - 1)} setSecIdx={setSecIdx} edit={edit} editSec={editSec} effVat={effVat} materials={materials} projects={projects} settings={settings} canEdit={canEdit} goPrices={() => setView("prices")} onQuote={() => makeQuote(cur)} />}
       {view === "breakdown" && cur && <Breakdown est={cur} effVat={effVat} onPrint={() => onPrint({ type: "steelBreakdown", payload: { est: cur, vatRate: effVat } })} />}
-      {view === "quotation" && cur && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <Card>
-            <SectionTitle sub="Customer view – only section names and section totals are shown.">Quotation for {cur.number}</SectionTitle>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <Button onClick={() => onPrint({ type: "steelQuote", payload: { est: cur, vatRate: effVat, validDays: settings?.valid_days || 30, terms: settings?.terms || "" } })}>Print / Save as PDF</Button>
-              {canEdit && <Button variant="secondary" onClick={makeQuote}>{cur.quoteRef ? `Create another quote (last: ${cur.quoteRef})` : "Create quote in Quotes tab"}</Button>}
-            </div>
-            {!vatRegistered && <div style={{ fontSize: 12, color: COLORS.textMute, marginTop: 8 }}>The company is not VAT registered, so no VAT is shown. Change this on the Dashboard when you register.</div>}
-          </Card>
-          <Card><SteelQuoteDoc est={cur} vatRate={effVat} validDays={settings?.valid_days || 30} terms={settings?.terms || ""} /></Card>
-        </div>
-      )}
       {view === "prices" && <PriceList materials={materials} onSeed={importSeed} onSave={saveMaterial} onDelete={deleteMaterial} canEdit={canEdit} />}
       {view === "settings" && settings && <Defaults settings={settings} onSave={saveSettings} canEdit={canEdit} />}
     </div>
@@ -205,7 +206,7 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
 }
 
 // ---------- Estimate list ----------
-function EstimateList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, canEdit }) {
+function EstimateList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, onQuote, canEdit }) {
   const rows = estimates.map(e => ({ e, t: calcEstimate(e, effVat).t }));
   const sum = (st, k) => rows.filter(r => st.includes(r.e.status)).reduce((s, r) => s + r.t[k], 0);
   const sell = rows.reduce((s, r) => s + r.t.sell, 0), mk = rows.reduce((s, r) => s + r.t.markup, 0);
@@ -220,10 +221,10 @@ function EstimateList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onSta
         </div>
       </Card>
       <Card>
-        <SectionTitle right={canEdit && <Button onClick={onNew}>+ New estimate</Button>}>Steel estimates</SectionTitle>
+        <SectionTitle sub="Estimates are your private worksheets. Use “Create quotation” to produce the real quotation in the Quotes tab." right={canEdit && <Button onClick={onNew}>+ New estimate</Button>}>Steel estimates (worksheets)</SectionTitle>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr><Th>No.</Th><Th>Project</Th><Th>Client</Th><Th right>Rev</Th><Th>Status</Th><Th right>Total</Th><Th></Th></tr></thead>
+            <thead><tr><Th>No.</Th><Th>Project</Th><Th>Client</Th><Th right>Rev</Th><Th>Status</Th><Th right>Total</Th><Th>Quotation</Th><Th></Th></tr></thead>
             <tbody>
               {rows.map(({ e, t }) => (
                 <tr key={e.id}>
@@ -233,8 +234,9 @@ function EstimateList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onSta
                   <Td right>{e.rev}</Td>
                   <Td>{canEdit ? <select value={e.status} onChange={ev => onStatus(e, ev.target.value)} style={{ ...inputStyle, width: 110, padding: "4px 6px" }}>{EST_STATUSES.map(s => <option key={s}>{s}</option>)}</select> : <Badge color={STATUS_COLOR[e.status]}>{e.status}</Badge>}</Td>
                   <Td right>{fmtMoney(t.final)}</Td>
+                  <Td>{e.quoteRef ? <Badge color={COLORS.green}>{e.quoteRef}</Badge> : <span style={{ color: COLORS.textMute, fontSize: 12 }}>—</span>}</Td>
                   <Td style={{ whiteSpace: "nowrap" }}>
-                    <Button variant="secondary" style={{ padding: "4px 10px", marginRight: 6 }} onClick={() => onOpen(e, "quotation")}>Quote</Button>
+                    {canEdit && <Button variant="secondary" style={{ padding: "4px 10px", marginRight: 6 }} onClick={() => onQuote(e)}>Create quotation</Button>}
                     {canEdit && <Button variant="secondary" style={{ padding: "4px 10px", marginRight: 6 }} onClick={() => onRev(e)}>New revision</Button>}
                     {canEdit && <Button variant="danger" style={{ padding: "4px 10px" }} onClick={() => onDelete(e)}>Delete</Button>}
                   </Td>
@@ -250,7 +252,7 @@ function EstimateList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onSta
 }
 
 // ---------- Costing editor ----------
-function Costing({ est, sec, secIdx, setSecIdx, edit, editSec, effVat, materials, projects, settings, canEdit, goPrices }) {
+function Costing({ est, sec, secIdx, setSecIdx, edit, editSec, effVat, materials, projects, settings, canEdit, goPrices, onQuote }) {
   const C = useMemo(() => calcEstimate(est, effVat), [est, effVat]);
   const sc = C.cs[secIdx];
   const [q, setQ] = useState(""), [cat, setCat] = useState("");
@@ -324,7 +326,7 @@ function Costing({ est, sec, secIdx, setSecIdx, edit, editSec, effVat, materials
               {results.slice(0, 60).map(m => (
                 <div key={m.id} onClick={() => canEdit && editSec(s => { s.mats.push(materialToLine(m)); })} style={{ padding: "7px 10px", borderBottom: `1px solid ${COLORS.line}`, cursor: "pointer", display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13 }}>
                   <span>{m.name}<br /><small style={{ color: COLORS.textMute }}>{m.category} {m.code}</small></span>
-                  <span className="ledger-mono" style={{ textAlign: "right" }}>{fmtQty(m.mass, 3)} {m.unit === "ea" ? "kg ea" : "kg/m"} · R{fmtQty(m.price)}/kg</span>
+                  <span className="ledger-mono" style={{ textAlign: "right" }}>{m.unit === "pc" ? `R${fmtQty(m.price)} each` : `${fmtQty(m.mass, 3)} ${m.unit === "ea" ? "kg ea" : "kg/m"} · R${fmtQty(m.price)}/kg`}</span>
                 </div>
               ))}
               {!results.length && <div style={{ padding: 10, fontSize: 13 }}>No match</div>}
@@ -335,11 +337,11 @@ function Costing({ est, sec, secIdx, setSecIdx, edit, editSec, effVat, materials
             sec.mats.map((l, i) => (
               <tr key={i}>
                 <Td>{l.desc}<br /><small style={{ color: COLORS.textMute }}>{l.code} · {l.cat}</small></Td>
-                <Td right>{num("mats", i, "len")}</Td><Td right>{num("mats", i, "qty")}</Td>
-                <Td right>{fmtQty(sc.m[i].meters)}</Td>
-                <Td right>{num("mats", i, "mass")}<br /><small style={{ color: COLORS.textMute }}>{l.unit === "ea" ? "kg each" : "kg/m"}</small></Td>
+                <Td right>{l.unit === "pc" ? "—" : num("mats", i, "len")}</Td><Td right>{num("mats", i, "qty")}</Td>
+                <Td right>{l.unit === "pc" ? "—" : fmtQty(sc.m[i].meters)}</Td>
+                <Td right>{num("mats", i, "mass")}<br /><small style={{ color: COLORS.textMute }}>{l.unit === "pc" ? "kg each (optional)" : l.unit === "ea" ? "kg each" : "kg/m"}</small></Td>
                 <Td right>{fmtQty(sc.m[i].kg)}</Td>
-                <Td right>{num("mats", i, "rate")}<br /><small style={{ color: COLORS.textMute }}>list {fmtMoney(l.orig)}</small></Td>
+                <Td right>{num("mats", i, "rate")}<br /><small style={{ color: COLORS.textMute }}>{l.unit === "pc" ? "R each · " : ""}list {fmtMoney(l.orig)}</small></Td>
                 <Td right>{fmtMoney(sc.m[i].cost)}</Td>
                 {galvCells("mats", i, sc.m[i].galv)}
                 <Td>{xBtn("mats", i)}</Td>
@@ -404,6 +406,7 @@ function Costing({ est, sec, secIdx, setSecIdx, edit, editSec, effVat, materials
           {row("Subtotal excl. VAT", fmtMoney(C.t.sell), true)}
           {effVat > 0 && row(`VAT (${effVat}%)`, fmtMoney(C.t.vat))}
           <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 8, fontWeight: 700 }}><span>{effVat > 0 ? "Final price" : "Total"}</span><span className="ledger-mono" style={{ fontSize: 20, color: COLORS.brass }}>{fmtMoney(C.t.final)}</span></div>
+          {canEdit && <div style={{ marginTop: 14 }}><Button onClick={onQuote} style={{ width: "100%" }}>Create quotation →</Button><div style={{ fontSize: 11, color: COLORS.textMute, marginTop: 6 }}>{est.quoteRef ? `Last quotation made from this estimate: ${est.quoteRef} (see the Quotes tab).` : "Makes a real quotation in the Quotes tab with the next SQ number."}</div></div>}
         </Card>
       </div>
     </div>
@@ -526,7 +529,7 @@ function PriceList({ materials, onSeed, onSave, onDelete, canEdit }) {
   return (
     <>
       <Card>
-        <SectionTitle sub={`${materials.length} items`} right={canEdit && <div style={{ display: "flex", gap: 8 }}>{<Button onClick={() => setEditing({ category: categories[0] || "", name: "", code: "", mass: 0, price: 0, unit: "m", len: 0, source: "Manual" })}>+ Add item</Button>}<Button variant="secondary" onClick={onSeed}>Load original price lists</Button></div>}>Steel price list</SectionTitle>
+        <SectionTitle sub={`${materials.length} items`} right={canEdit && <div style={{ display: "flex", gap: 8 }}>{<Button onClick={() => setEditing({ category: categories[0] || "", name: "", code: "", mass: 0, price: 0, unit: "m", len: 0, source: "Manual" })}>+ Add item</Button>}<Button variant="secondary" onClick={() => onSeed()}>Add missing items from Macsteel lists</Button></div>}>Steel price list</SectionTitle>
         {stale > 0 && <div style={{ background: COLORS.rustSoft, border: `1px solid ${COLORS.rust}`, borderRadius: 6, padding: "8px 12px", fontSize: 13, marginBottom: 12 }}>{stale} items come from Macsteel Cape lists dated 2014–2017. These prices are out of date — update them with your current supplier prices before quoting. Changing a price here never changes existing estimates.</div>}
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 240px" }}><Label>Search</Label><input style={inputStyle} value={q} onChange={e => setQ(e.target.value)} placeholder="e.g. 50 x 50 SHS" /></div>
@@ -537,10 +540,10 @@ function PriceList({ materials, onSeed, onSave, onDelete, canEdit }) {
         <Card>
           <SectionTitle>{editing.id ? "Edit item" : "New item"}</SectionTitle>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-            {[["category", "Category"], ["name", "Description"], ["code", "Code"], ["mass", "Mass (kg per m, or kg each)", "number"], ["price", "Price R/kg", "number"], ["len", "Default length (m) for 'ea' items", "number"], ["source", "Source / date"]].map(([f, l, t]) => (
+            {[["category", "Category"], ["name", "Description"], ["code", "Code"], ["mass", "Mass (kg per m, or kg each)", "number"], ["price", "Price (R/kg, or R each for per-piece)", "number"], ["len", "Default length (m) for 'ea' items", "number"], ["source", "Source / date"]].map(([f, l, t]) => (
               <div key={f} style={{ flex: "1 1 180px" }}><Label>{l}</Label><input type={t || "text"} step="any" style={inputStyle} value={editing[f] ?? ""} onChange={e => setEditing({ ...editing, [f]: e.target.value })} /></div>
             ))}
-            <div style={{ flex: "1 1 120px" }}><Label>Unit</Label><select style={inputStyle} value={editing.unit} onChange={e => setEditing({ ...editing, unit: e.target.value })}><option value="m">per metre</option><option value="ea">each</option></select></div>
+            <div style={{ flex: "1 1 120px" }}><Label>Unit</Label><select style={inputStyle} value={editing.unit} onChange={e => setEditing({ ...editing, unit: e.target.value })}><option value="m">by weight, per metre</option><option value="ea">by weight, each piece</option><option value="pc">priced per piece (fasteners)</option></select></div>
           </div>
           <div style={{ height: 10 }} />
           <div style={{ display: "flex", gap: 8 }}><Button onClick={async () => { await onSave(editing); setEditing(null); }}>Save</Button><Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button></div>
@@ -554,11 +557,11 @@ function PriceList({ materials, onSeed, onSave, onDelete, canEdit }) {
               {results.slice(0, 100).map(m => (
                 <tr key={m.id}>
                   <Td>{m.name}<br /><small style={{ color: COLORS.textMute }}>{m.code}</small></Td><Td>{m.category}</Td>
-                  <Td right>{fmtQty(m.mass, 3)} {m.unit === "ea" ? "kg ea" : "kg/m"}</Td><Td right>{fmtQty(m.price)}</Td><Td><small>{m.source}</small></Td>
+                  <Td right>{m.unit === "pc" ? "—" : `${fmtQty(m.mass, 3)} ${m.unit === "ea" ? "kg ea" : "kg/m"}`}</Td><Td right>{fmtQty(m.price)}{m.unit === "pc" ? " each" : ""}</Td><Td><small>{m.source}</small></Td>
                   <Td style={{ whiteSpace: "nowrap" }}>{canEdit && <><Button variant="secondary" style={{ padding: "3px 10px", marginRight: 6 }} onClick={() => setEditing({ ...m })}>Edit</Button><Button variant="danger" style={{ padding: "3px 10px" }} onClick={() => onDelete(m)}>✕</Button></>}</Td>
                 </tr>
               ))}
-              {!results.length && <tr><Td><span style={{ color: COLORS.textMute }}>{materials.length ? "No match." : "The price list is empty. Click “Load original price lists”."}</span></Td></tr>}
+              {!results.length && <tr><Td><span style={{ color: COLORS.textMute }}>{materials.length ? "No match." : "The price list is empty. Click “Add missing items from Macsteel lists”."}</span></Td></tr>}
             </tbody>
           </table>
         </div>
@@ -573,14 +576,12 @@ function Defaults({ settings, onSave, canEdit }) {
   const [s, setS] = useState(settings);
   return (
     <Card>
-      <SectionTitle sub="Applied to new estimates. Company name, address and banking details come from the main letterhead; VAT comes from the Dashboard VAT settings.">Defaults for new estimates</SectionTitle>
+      <SectionTitle sub="Applied to new estimates and quotations. Letterhead and banking details come from the Branding tab; VAT comes from the Dashboard VAT settings.">Defaults for new estimates</SectionTitle>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
         {[["markup", "Markup %"], ["galv", "Galvanizing R/kg"], ["valid_days", "Quotation validity (days)"]].map(([f, l]) => (
           <div key={f} style={{ flex: "1 1 160px" }}><Label>{l}</Label><input type="number" step="any" style={inputStyle} disabled={!canEdit} value={s[f]} onChange={e => setS({ ...s, [f]: e.target.value })} /></div>
         ))}
       </div>
-      <div style={{ height: 12 }} /><Label>Terms &amp; conditions (printed on the quotation)</Label>
-      <textarea style={{ ...inputStyle, minHeight: 120 }} disabled={!canEdit} value={s.terms} onChange={e => setS({ ...s, terms: e.target.value })} />
       <div style={{ height: 12 }} />{canEdit && <Button onClick={() => onSave(s)}>Save defaults</Button>}
     </Card>
   );

@@ -42,14 +42,14 @@ function ImagePicker({ label, hint, value, onChange, maxW, type, previewStyle })
     try { setErr(null); onChange(await resizeImage(f, maxW, type)); } catch (ex) { setErr(ex.message); }
   }
   return (
-    <div style={{ flex: "1 1 280px", border: `1px solid ${COLORS.line}`, borderRadius: 12, padding: 14, background: "#fff" }}>
+    <div style={{ flex: "1 1 280px", border: `1px solid ${COLORS.line}`, borderRadius: 12, padding: 14, background: COLORS.field }}>
       <Label>{label}</Label>
       <div style={{ minHeight: 70, display: "flex", alignItems: "center", justifyContent: "center", background: COLORS.paper, borderRadius: 8, padding: 8, marginBottom: 10 }}>
         {value ? <img src={value} alt={label} style={{ maxWidth: "100%", ...previewStyle }} /> : <span style={{ fontSize: 12, color: COLORS.textMute }}>None – nothing will print</span>}
       </div>
       {hint && <div style={{ fontSize: 11, color: COLORS.textMute, marginBottom: 8 }}>{hint}</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <label className="ledger-btn" style={{ background: COLORS.brass, color: "#fff", borderRadius: 999, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+        <label className="ledger-btn" style={{ background: COLORS.brass, color: COLORS.field, borderRadius: 999, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
           {value ? "Replace" : "Upload"}<input type="file" accept="image/*" onChange={pick} style={{ display: "none" }} />
         </label>
         {value && <Button variant="danger" onClick={() => onChange("")}>Remove</Button>}

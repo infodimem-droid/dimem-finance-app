@@ -12,7 +12,7 @@ import HRModule, { PayslipDoc, PayrollSummaryDoc } from './modules/hr.jsx';
 import { BrandingContext, useBranding, BrandingTab, cacheLogo, cachedLogo } from './branding.jsx';
 import { DEFAULT_BRANDING } from './defaultBranding.js';
 import { tabsForRole, canEditModule } from './roles.js';
-import { toNum, fmtQtyShown, COLORS, uid, fmtMoney, todayISO, Card, SectionTitle, StatBlock, Button, Label, inputStyle } from './ui.jsx';
+import { getTheme, setTheme, toNum, fmtQtyShown, COLORS, uid, fmtMoney, todayISO, Card, SectionTitle, StatBlock, Button, Label, inputStyle } from './ui.jsx';
 // ---------- Design tokens ----------
 
 const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');`;
@@ -340,7 +340,7 @@ const [authChecked, setAuthChecked] = useState(false);
   async function createQuoteFromEstimate(q) {
     const reference = generateReference("SQ", quotes);
     const today = todayISO();
-    const valid = new Date(); valid.setDate(valid.getDate() + 30);
+    const valid = new Date(); valid.setDate(valid.getDate() + (Number(q.validDays) || 30));
     const existing = clients.find(c => c.name === q.client);
     const clientInfo = existing ? { name: existing.name, reg: existing.reg, vat: existing.vat, address: existing.address, contact: existing.contact, phone: existing.phone, email: existing.email } : { name: q.client, address: q.clientAddress || "" };
     const { error } = await supabase.from('quotes').insert({ reference, client_name: q.client, client_info: clientInfo, project: q.project, issue_date: today, valid_until: valid.toISOString().slice(0, 10), status: "draft", items: q.items.map(it => ({ id: uid(), ...it })), layout: "sections", amount: q.amount });
@@ -870,6 +870,8 @@ function QuoteDoc({ quote, vatRegistered, vatRate }) {
 // ---------- Header & Nav ----------
 function Header({ saveError, userEmail, userRole, onLogout }) {
   const B = useBranding();
+  const [theme, setThemeState] = useState(getTheme());
+  const flip = () => { const t = theme === "dark" ? "light" : "dark"; setTheme(t); setThemeState(t); };
   return (
     <div style={{ background: COLORS.paperCard, borderBottom: `1px solid ${COLORS.line}`, padding: "14px 20px" }}>
       <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
@@ -892,8 +894,11 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
               <div style={{ textTransform: "uppercase", letterSpacing: 0.5, fontWeight: 700, color: COLORS.brass }}>{userRole}</div>
             </div>
           )}
+          <button onClick={flip} title="Switch between bright and dark theme" aria-label="Switch theme" style={{ background: COLORS.field, border: `1px solid ${COLORS.line}`, color: COLORS.ink, borderRadius: 999, padding: "7px 14px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+            {theme === "dark" ? "☀ Bright" : "☾ Dark"}
+          </button>
           {onLogout && (
-            <button onClick={onLogout} style={{ background: "#fff", border: `1px solid ${COLORS.line}`, color: COLORS.ink, borderRadius: 999, padding: "7px 16px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+            <button onClick={onLogout} style={{ background: COLORS.field, border: `1px solid ${COLORS.line}`, color: COLORS.ink, borderRadius: 999, padding: "7px 16px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
               Log out
             </button>
           )}
@@ -1031,7 +1036,7 @@ function LineItemsEditor({ items, setItems, layout, setLayout }) {
         <div className="ledger-mono" style={{ fontSize: 15, fontWeight: 700 }}>Total: {fmtMoney(total)}</div>
       </div>
       {hasSections && setLayout && (
-        <div style={{ marginTop: 12, padding: "10px 12px", border: `1px solid ${COLORS.line}`, borderRadius: 10, background: "#fff", fontSize: 13 }}>
+        <div style={{ marginTop: 12, padding: "10px 12px", border: `1px solid ${COLORS.line}`, borderRadius: 10, background: COLORS.field, fontSize: 13 }}>
           <div style={{ fontWeight: 600, marginBottom: 6 }}>How the printed document shows the sections</div>
           <label style={{ display: "flex", gap: 6, marginBottom: 4 }}><input type="radio" checked={layout !== "sections"} onChange={() => setLayout("detailed")} />Full detail – every item with its price, a total after each section, then a summary of sections</label>
           <label style={{ display: "flex", gap: 6 }}><input type="radio" checked={layout === "sections"} onChange={() => setLayout("sections")} />Sections only – just each section title with its price (item prices are hidden from the client)</label>
