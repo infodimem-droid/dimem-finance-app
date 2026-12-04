@@ -1,0 +1,142 @@
+{
+ "projects": [
+  {
+   "code": "PRJ-001",
+   "name": "lippedd channel machine commission",
+   "client": "NJR STEEL",
+   "contractor": "Dieudonné",
+   "status": "In Progress",
+   "value": 6500
+  },
+  {
+   "code": "PRJ-002",
+   "name": "Swing Gates",
+   "client": "RUVIC",
+   "contractor": "Dieudonné",
+   "status": "Completed",
+   "value": 2000
+  },
+  {
+   "code": "PRJ-003",
+   "name": "Fencing",
+   "client": "Warren",
+   "contractor": "Dieudonné",
+   "status": "Completed",
+   "value": 350
+  },
+  {
+   "code": "PRJ-004",
+   "name": "Install repaired motor",
+   "client": "AMS",
+   "contractor": "Dieudonné",
+   "status": "Completed",
+   "value": 1200
+  },
+  {
+   "code": "PRJ-005",
+   "name": "Supply and fit BIGGER GEAR BOX AND MOTOR",
+   "client": "AMS",
+   "contractor": "Dieudonné",
+   "status": "Completed",
+   "value": 2000
+  },
+  {
+   "code": "PRJ-006",
+   "name": "Vicing device",
+   "client": "AMS",
+   "contractor": "Dieudonné",
+   "status": "In Progress",
+   "value": 1000
+  },
+  {
+   "code": "PRJ-007",
+   "name": "Remove and refit blade",
+   "client": "NJR STEEL",
+   "contractor": "Dieudonné",
+   "status": "In Progress",
+   "value": 1500
+  },
+  {
+   "code": "PRJ-008",
+   "name": "Rewiring of Lipped channel Machine",
+   "client": "NJR STEEL",
+   "contractor": "Dieudonné",
+   "status": "In Progress",
+   "value": 800
+  }
+ ],
+ "payments": [
+  {
+   "code": "PRJ-001",
+   "ref": "Txn #3",
+   "desc": "Dieudonne",
+   "date": "2026-11-28",
+   "source": "Screenshots (23 Nov - 03 Dec)",
+   "amount": 200,
+   "status": "Paid"
+  },
+  {
+   "code": "PRJ-001",
+   "ref": "Txn #4",
+   "desc": "Dieudonne",
+   "date": "2026-11-28",
+   "source": "Screenshots (23 Nov - 03 Dec)",
+   "amount": 3700,
+   "status": "Paid"
+  },
+  {
+   "code": "PRJ-001",
+   "ref": "Txn #5",
+   "desc": "Dieudonne",
+   "date": "2026-11-27",
+   "source": "Screenshots (23 Nov - 03 Dec)",
+   "amount": 100,
+   "status": "Paid"
+  },
+  {
+   "code": "PRJ-001",
+   "ref": "Txn #6",
+   "desc": "Dieudonne",
+   "date": "2026-11-27",
+   "source": "Screenshots (23 Nov - 03 Dec)",
+   "amount": 200,
+   "status": "Paid"
+  },
+  {
+   "code": "PRJ-001",
+   "ref": "Txn #7",
+   "desc": "Dieudonne",
+   "date": "2026-11-26",
+   "source": "Screenshots (23 Nov - 03 Dec)",
+   "amount": 100,
+   "status": "Paid"
+  },
+  {
+   "code": "PRJ-001",
+   "ref": "Txn #8",
+   "desc": "Dieudonne",
+   "date": "2026-11-23",
+   "source": "Screenshots (23 Nov - 03 Dec)",
+   "amount": 200,
+   "status": "Paid"
+  },
+  {
+   "code": "PRJ-001",
+   "ref": "Txn #9",
+   "desc": "Payshap Account Off-Us Dieudonne",
+   "date": "2026-11-13",
+   "source": "FNB Statement (14 Oct - 14 Nov)",
+   "amount": 100,
+   "status": "Paid"
+  },
+  {
+   "code": "PRJ-001",
+   "ref": "Txn #10",
+   "desc": "Payshap Account Off-Us Dieudonne",
+   "date": "2026-11-13",
+   "source": "FNB Statement (14 Oct - 14 Nov)",
+   "amount": 50,
+   "status": "Paid"
+  }
+ ]
+}

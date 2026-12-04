@@ -1,0 +1,58 @@
+THE LEDGER - PHASE 2 UPDATE
+===========================
+(Install Phase 1 first if you have not. This zip contains the whole project, so it replaces everything.)
+
+WHAT'S NEW
+1. New look, inspired by Ledgerly: light header, pill tabs, soft green accents, rounded cards,
+   welcome heading and quick-action buttons on the Dashboard. Printed documents keep their layout.
+2. BRANDING tab (admin only): upload / replace / REMOVE the logo, the footer photo strip and the QR code;
+   edit the note printed on quotes and invoices (or switch it off); edit company details, slogan and
+   banking details. Changes apply to every printed quote, invoice, statement and report.
+   The first time the app starts, your current logo, photos, QR code, wording and bank details are copied
+   into Supabase, so nothing is lost.
+3. Quotes and invoices:
+   - Quantity accepts 0.5, 0.75, 0,5 (comma or dot) - e.g. a 50% deposit = quantity 0.5.
+   - "Copy" on any quote or invoice: loads it into the form as a NEW document (new reference number, today's
+     date). Change what you need, then click Add.
+   - "Copy to invoice" on any quote: creates a new unpaid invoice from the quote (quote stays unchanged).
+4. HR & PAYROLL tab (admin and finance manager only):
+   - Employees (monthly / daily / hourly pay, PAYE none / fixed / automatic, UIF).
+   - Leave records and yearly totals.
+   - Payroll: pick a month, click New payroll, adjust days/hours, overtime, bonus, allowances, other
+     deductions; PAYE and UIF are calculated. Print payslips and a payroll summary, export CSV,
+     finalise (lock), and record the total net pay in Transactions as a Payroll expense.
+   - Payroll settings: UIF %, UIF ceiling, SDL %, PAYE tax table. Defaults are the SARS 2026/27 figures
+     (checked on sars.gov.za). Update them each March. Please check your first payroll with your
+     accountant.
+
+5. SECTIONED QUOTATIONS / TENDERS (new in this version)
+   On the Quotes and Invoices forms you now have three buttons: + Add item, + Add section, + Add note.
+   - Section = a title band (e.g. HOT DIPPED GALVANISED STEEL ELEMENTS). Items below it belong to it.
+   - Note = description / specification text with no price (e.g. "Refer to drawing no. ...").
+   - Items have a Unit (t, kg, m2, No, ...) shown next to the quantity.
+   - Move any row up or down with the arrows.
+   - The printed document shows a total after each section and a "Summary of sections" before the final
+     total. Table headings repeat on every printed page.
+   - Choose "Sections only" to print just each section title with its price (item prices hidden).
+   - "Create quote" from a Steel Costing estimate now makes a sectioned quote automatically.
+   Old quotes and invoices keep working exactly as before.
+
+STEP 1 - RUN THE SQL (once each, in this order, BEFORE deploying the code)
+Supabase > SQL Editor > New query > paste and Run:
+   a) supabase/phase2.sql
+   b) supabase/phase3.sql
+
+STEP 2 - UPDATE THE CODE
+1. Unzip over your project folder (keep your .env).
+2. PowerShell, inside the project folder, one line at a time:
+     npm install
+     npm run build
+3. If the build passes:
+     git add -A
+     git commit -m "Phase 2: branding, restyle, copy, fractional qty, HR and payroll"
+     git push
+4. Vercel > Deployments: wait for "Ready", then refresh the app.
+
+IF THE BRANDING TAB IS EMPTY OR A TAB IS MISSING
+- Make sure phase2.sql ran without errors.
+- Your own user must have role "admin" in Supabase > Table Editor > profiles.
