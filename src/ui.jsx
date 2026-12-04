@@ -159,3 +159,33 @@ export function fmtQtyShown(v) {
   const n = toNum(v);
   return String(Math.round(n * 10000) / 10000);
 }
+
+// ---- Search / filter bar for lists: free text + one client + one month ----
+export const EMPTY_FILTER = { text: "", client: "", month: "" };
+export function applyFilter(list, f, dateKey, clientKey, textKeys) {
+  const q = (f.text || "").trim().toLowerCase();
+  return list.filter(r => {
+    if (f.client && String(r[clientKey] || "") !== f.client) return false;
+    if (f.month && String(r[dateKey] || "").slice(0, 7) !== f.month) return false;
+    if (q && !textKeys.some(k => String(r[k] || "").toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+export function FilterBar({ f, setF, names, total, shown, clientLabel = "Client", textPlaceholder = "Search…", extra }) {
+  const uniq = [...new Set(names.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const active = f.text || f.client || f.month;
+  const box = { ...inputStyle, width: "auto", padding: "7px 10px" };
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", margin: "4px 0 14px" }}>
+      <input type="search" placeholder={textPlaceholder} value={f.text} onChange={e => setF({ ...f, text: e.target.value })} style={{ ...box, minWidth: 190 }} />
+      <select value={f.client} onChange={e => setF({ ...f, client: e.target.value })} style={{ ...box, maxWidth: 230 }}>
+        <option value="">All {clientLabel.toLowerCase()}s</option>
+        {uniq.map(n => <option key={n} value={n}>{n}</option>)}
+      </select>
+      <input type="month" value={f.month} onChange={e => setF({ ...f, month: e.target.value })} style={box} title="Show only this month" />
+      {extra}
+      {active && <Button variant="secondary" style={{ padding: "6px 14px" }} onClick={() => setF(EMPTY_FILTER)}>Clear</Button>}
+      <span style={{ fontSize: 12, color: COLORS.textMute }}>{shown} of {total}</span>
+    </div>
+  );
+}

@@ -87,3 +87,23 @@ NO new SQL is needed for this update.
 3. DARK THEME
    - Button at the top right: "Dark" / "Bright". Your choice is
      remembered on that computer/browser. Printing is always bright.
+
+
+=========================================================
+UPDATE 2d - Full-width screen, search by client/month, timesheets
+=========================================================
+RUN supabase/phase4.sql FIRST (Supabase > SQL Editor > New query > paste > Run).
+It only adds the timesheets table. Then install the code as usual.
+
+1. The app now uses the full width of the screen.
+2. Quotes, Invoices and Steel estimates each have a search bar: type
+   a client/project/number, pick one client, and/or pick a month.
+   The list also shows the total of what is displayed. Quotes and
+   invoices now show their numbers (SQ.../INV...) in the list.
+3. Payroll: find a payroll month in the list; inside a payroll,
+   find an employee by name.
+4. HR & Payroll > Timesheets: choose employee + month, enter hours
+   (hourly staff) or days (daily staff, e.g. 1 or 0.5) per day,
+   Save, and Print (with signature lines). In the payroll press
+   "Fill days/hours from timesheets"; new payrolls use timesheet
+   totals automatically.

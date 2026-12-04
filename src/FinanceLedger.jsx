@@ -8,11 +8,11 @@ import { supabase } from './supabaseClient';
 import SteelModule, { SteelQuoteDoc, SteelBreakdownDoc } from './modules/steel.jsx';
 import ContractorsModule from './modules/contractors.jsx';
 import ProjectsModule from './modules/projects.jsx';
-import HRModule, { PayslipDoc, PayrollSummaryDoc } from './modules/hr.jsx';
+import HRModule, { PayslipDoc, PayrollSummaryDoc, TimesheetDoc } from './modules/hr.jsx';
 import { BrandingContext, useBranding, BrandingTab, cacheLogo, cachedLogo } from './branding.jsx';
 import { DEFAULT_BRANDING } from './defaultBranding.js';
 import { tabsForRole, canEditModule } from './roles.js';
-import { getTheme, setTheme, toNum, fmtQtyShown, COLORS, uid, fmtMoney, todayISO, Card, SectionTitle, StatBlock, Button, Label, inputStyle } from './ui.jsx';
+import { FilterBar, EMPTY_FILTER, applyFilter, getTheme, setTheme, toNum, fmtQtyShown, COLORS, uid, fmtMoney, todayISO, Card, SectionTitle, StatBlock, Button, Label, inputStyle } from './ui.jsx';
 // ---------- Design tokens ----------
 
 const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');`;
@@ -498,7 +498,7 @@ if (!authChecked) return null;
       <Header saveError={saveError} userEmail={userEmail} userRole={userRole} onLogout={handleLogout} />
       <TabNav tabs={visibleTabs} tab={tab} setTab={setTab} />
 
-      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 20px 60px" }}>
+      <div style={{ width: "100%", maxWidth: 1900, margin: "0 auto", padding: "24px clamp(12px, 2vw, 32px) 60px", boxSizing: "border-box" }}>
         {!loaded ? null : !visibleTabs.some(t => t.id === tab) ? (
           <Card>You do not have access to this section.</Card>
         ) : tab === "dashboard" ? (
@@ -641,6 +641,7 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
       {target.type === "quote" && <QuoteDoc {...target.payload} vatRegistered={vatRegistered} vatRate={vatRate} />}
       {target.type === "clientStatement" && <ClientStatementDoc {...target.payload} />}
       {target.type === "payslip" && <PayslipDoc {...target.payload} />}
+      {target.type === "timesheet" && <TimesheetDoc {...target.payload} />}
       {target.type === "payrollSummary" && <PayrollSummaryDoc {...target.payload} />}
       {target.type === "steelQuote" && <SteelQuoteDoc {...target.payload} />}
       {target.type === "steelBreakdown" && <SteelBreakdownDoc {...target.payload} />}
@@ -874,7 +875,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
   const flip = () => { const t = theme === "dark" ? "light" : "dark"; setTheme(t); setThemeState(t); };
   return (
     <div style={{ background: COLORS.paperCard, borderBottom: `1px solid ${COLORS.line}`, padding: "14px 20px" }}>
-      <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+      <div style={{ maxWidth: 1900, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
@@ -910,7 +911,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
 function TabNav({ tabs, tab, setTab }) {
   return (
     <div style={{ background: COLORS.paperCard, borderBottom: `1px solid ${COLORS.line}`, position: "sticky", top: 0, zIndex: 5 }}>
-      <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", gap: 4, padding: "8px 16px", overflowX: "auto" }}>
+      <div style={{ maxWidth: 1900, margin: "0 auto", display: "flex", gap: 4, padding: "8px clamp(12px, 2vw, 32px)", overflowX: "auto" }}>
         {tabs.map(t => {
           const active = tab === t.id;
           return (
@@ -1463,7 +1464,8 @@ function InvoicesTab({ invoices, addInvoice, updateInvoice, updateInvoiceStatus,
     setNewClient({ name: "", reg: "", vat: "", address: "", contact: "", phone: "", email: "" });
   }
   const now = new Date();
-  const sorted = [...invoices].sort((a, b) => new Date(b.issueDate) - new Date(a.issueDate));
+  const [flt, setFlt] = useState(EMPTY_FILTER);
+  const sorted = applyFilter([...invoices].sort((a, b) => new Date(b.issueDate) - new Date(a.issueDate)), flt, "issueDate", "client", ["client", "project", "reference"]);
   const totalOutstanding = invoices.filter(i => i.status !== "paid").reduce((s, i) => s + Number(i.amount), 0);
   const totalPaid = invoices.filter(i => i.status === "paid").reduce((s, i) => s + Number(i.amount), 0);
 
@@ -1536,14 +1538,15 @@ function InvoicesTab({ invoices, addInvoice, updateInvoice, updateInvoiceStatus,
 
       <Card>
         <SectionTitle>All invoices ({invoices.length})</SectionTitle>
+        <FilterBar f={flt} setF={setFlt} names={invoices.map(i => i.client)} total={invoices.length} shown={sorted.length} textPlaceholder="Search client, project or number…" extra={sorted.length > 0 && <span style={{ fontSize: 12, color: COLORS.textMute }}>Total shown: <b>{fmtMoney(sorted.reduce((s, i) => s + (Number(i.amount) || 0), 0))}</b></span>} />
         {sorted.length === 0 ? (
-          <div style={{ color: COLORS.textMute, fontSize: 13 }}>No invoices yet.</div>
+          <div style={{ color: COLORS.textMute, fontSize: 13 }}>{invoices.length ? "No invoices match this search." : "No invoices yet."}</div>
         ) : (
           <div style={{ overflowX: "auto" }}>
             <table className="ledger-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr className="ledger-row-line">
-                  {["Client", "Project", "Issued", "Due", "Amount", "Status", ""].map(h => (
+                  {["No.", "Client", "Project", "Issued", "Due", "Amount", "Status", ""].map(h => (
                     <th key={h} style={{ textAlign: h === "Amount" ? "right" : "left", padding: "6px", color: COLORS.textMute, fontWeight: 600, fontSize: 12, textTransform: "uppercase", letterSpacing: 0.4 }}>{h}</th>
                   ))}
                 </tr>
@@ -1553,6 +1556,7 @@ function InvoicesTab({ invoices, addInvoice, updateInvoice, updateInvoiceStatus,
                   const isOverdue = i.status !== "paid" && new Date(i.dueDate) < now;
                   return (
                     <tr key={i.id} className="ledger-row-line">
+                      <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }} className="ledger-mono">{i.reference || "—"}</td>
                       <td style={{ padding: "8px 6px" }}>{i.client}</td>
                       <td style={{ padding: "8px 6px" }}>{i.project || "—"}</td>
                       <td style={{ padding: "8px 6px" }} className="ledger-mono">{i.issueDate}</td>
@@ -1878,7 +1882,8 @@ function QuotesTab({ quotes, addQuote, updateQuote, updateQuoteStatus, deleteQuo
     setShowNewClient(false);
     setNewClient({ name: "", reg: "", vat: "", address: "", contact: "", phone: "", email: "" });
   }
-  const sorted = [...quotes].sort((a, b) => new Date(b.issueDate) - new Date(a.issueDate));
+  const [flt, setFlt] = useState(EMPTY_FILTER);
+  const sorted = applyFilter([...quotes].sort((a, b) => new Date(b.issueDate) - new Date(a.issueDate)), flt, "issueDate", "client", ["client", "project", "reference"]);
   const totalOpen = quotes.filter(q => q.status !== "converted" && q.status !== "declined").reduce((s, q) => s + Number(q.amount), 0);
   const totalConverted = quotes.filter(q => q.status === "converted").reduce((s, q) => s + Number(q.amount), 0);
 
@@ -1959,14 +1964,15 @@ function QuotesTab({ quotes, addQuote, updateQuote, updateQuoteStatus, deleteQuo
 
       <Card>
         <SectionTitle>All quotes ({quotes.length})</SectionTitle>
+        <FilterBar f={flt} setF={setFlt} names={quotes.map(q => q.client)} total={quotes.length} shown={sorted.length} textPlaceholder="Search client, project or number…" extra={sorted.length > 0 && <span style={{ fontSize: 12, color: COLORS.textMute }}>Total shown: <b>{fmtMoney(sorted.reduce((s, q) => s + (Number(q.amount) || 0), 0))}</b></span>} />
         {sorted.length === 0 ? (
-          <div style={{ color: COLORS.textMute, fontSize: 13 }}>No quotes yet.</div>
+          <div style={{ color: COLORS.textMute, fontSize: 13 }}>{quotes.length ? "No quotes match this search." : "No quotes yet."}</div>
         ) : (
           <div style={{ overflowX: "auto" }}>
             <table className="ledger-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr className="ledger-row-line">
-                  {["Client", "Project", "Issued", "Valid until", "Amount", "Status", ""].map(h => (
+                  {["No.", "Client", "Project", "Issued", "Valid until", "Amount", "Status", ""].map(h => (
                     <th key={h} style={{ textAlign: h === "Amount" ? "right" : "left", padding: "6px", color: COLORS.textMute, fontWeight: 600, fontSize: 12, textTransform: "uppercase", letterSpacing: 0.4 }}>{h}</th>
                   ))}
                 </tr>
@@ -1976,6 +1982,7 @@ function QuotesTab({ quotes, addQuote, updateQuote, updateQuoteStatus, deleteQuo
                   const sc = statusColors[q.status] || statusColors.draft;
                   return (
                     <tr key={q.id} className="ledger-row-line">
+                      <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }} className="ledger-mono">{q.reference || "—"}</td>
                       <td style={{ padding: "8px 6px" }}>{q.client}</td>
                       <td style={{ padding: "8px 6px" }}>{q.project || "—"}</td>
                       <td style={{ padding: "8px 6px" }} className="ledger-mono">{q.issueDate}</td>

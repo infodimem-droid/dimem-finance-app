@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { supabase } from "../supabaseClient";
-import { COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, fmtQty, todayISO, downloadCSV } from "../ui.jsx";
+import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, fmtQty, todayISO, downloadCSV } from "../ui.jsx";
 import {
   LABOUR_CATS, LABOUR_UNITS, MANUAL_UNITS, EQUIP_UNITS, EST_STATUSES,
   makeSection, NEW_LINE, materialToLine, calcSection, calcEstimate, nextEstimateNumber, searchMaterials, lineFormula, newId,
@@ -207,7 +207,8 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
 
 // ---------- Estimate list ----------
 function EstimateList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, onQuote, canEdit }) {
-  const rows = estimates.map(e => ({ e, t: calcEstimate(e, effVat).t }));
+  const [flt, setFlt] = useState(EMPTY_FILTER);
+  const rows = applyFilter(estimates, flt, "date", "client", ["client", "name", "number", "quoteRef"]).map(e => ({ e, t: calcEstimate(e, effVat).t }));
   const sum = (st, k) => rows.filter(r => st.includes(r.e.status)).reduce((s, r) => s + r.t[k], 0);
   const sell = rows.reduce((s, r) => s + r.t.sell, 0), mk = rows.reduce((s, r) => s + r.t.markup, 0);
   return (
@@ -222,6 +223,7 @@ function EstimateList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onSta
       </Card>
       <Card>
         <SectionTitle sub="Estimates are your private worksheets. Use “Create quotation” to produce the real quotation in the Quotes tab." right={canEdit && <Button onClick={onNew}>+ New estimate</Button>}>Steel estimates (worksheets)</SectionTitle>
+        <FilterBar f={flt} setF={setFlt} names={estimates.map(e => e.client)} total={estimates.length} shown={rows.length} textPlaceholder="Search client, project or number…" />
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr><Th>No.</Th><Th>Project</Th><Th>Client</Th><Th right>Rev</Th><Th>Status</Th><Th right>Total</Th><Th>Quotation</Th><Th></Th></tr></thead>

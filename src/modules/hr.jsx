@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { supabase } from "../supabaseClient";
-import { COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV } from "../ui.jsx";
+import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV } from "../ui.jsx";
 import { calcPayslip, DEFAULT_SETTINGS, DEFAULT_PAYE, round2 } from "./payrollCalc.js";
 
 const PAY_TYPES = { monthly: "Monthly salary", daily: "Daily rate", hourly: "Hourly rate" };
@@ -12,6 +12,11 @@ const n = toNum;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const periodLabel = p => { const [y, m] = String(p).split("-"); return `${MONTHS[(Number(m) || 1) - 1]} ${y}`; };
 
+const tsTotal = (sheets, empId, period) => (sheets || []).filter(x => x.employee_id === empId && String(x.work_date).slice(0, 7) === period).reduce((s, x) => s + n(x.qty), 0);
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const daysIn = period => { const [y, m] = period.split("-").map(Number); return new Date(y, m, 0).getDate(); };
+const iso = (period, d) => `${period}-${String(d).padStart(2, "0")}`;
+
 export default function HRModule({ canEdit, addTransaction, onPrint }) {
   const [view, setView] = useState("employees");
   const [employees, setEmployees] = useState([]);
@@ -21,8 +26,11 @@ export default function HRModule({ canEdit, addTransaction, onPrint }) {
   const [msg, setMsg] = useState(null);
   const [loading, setLoading] = useState(true);
   const [openRun, setOpenRun] = useState(null);
+  const [sheets, setSheets] = useState([]);
 
   async function load() {
+    const ts = await supabase.from("timesheets").select("*").order("work_date");
+    if (!ts.error) setSheets(ts.data || []);
     const [a, b, c, d] = await Promise.all([
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("leave_records").select("*").order("start_date", { ascending: false }),
@@ -37,7 +45,7 @@ export default function HRModule({ canEdit, addTransaction, onPrint }) {
   useEffect(() => { load(); }, []);
 
   const eff = settings || DEFAULT_SETTINGS;
-  const tabs = [["employees", "Employees"], ["leave", "Leave"], ["payroll", "Payroll"], ["settings", "Payroll settings"]];
+  const tabs = [["employees", "Employees"], ["leave", "Leave"], ["timesheet", "Timesheets"], ["payroll", "Payroll"], ["settings", "Payroll settings"]];
 
   if (loading) return <Card>Loading HR…</Card>;
   return (
@@ -48,9 +56,10 @@ export default function HRModule({ canEdit, addTransaction, onPrint }) {
       {msg && <div style={{ background: COLORS.greenSoft, border: `1px solid ${COLORS.green}`, borderRadius: 10, padding: "8px 12px", fontSize: 13, display: "flex", justifyContent: "space-between" }}><span>{msg}</span><button onClick={() => setMsg(null)} style={{ border: 0, background: "none", cursor: "pointer" }}>✕</button></div>}
       {view === "employees" && <Employees employees={employees} canEdit={canEdit} reload={load} setMsg={setMsg} />}
       {view === "leave" && <Leave employees={employees} leave={leave} canEdit={canEdit} reload={load} setMsg={setMsg} />}
+      {view === "timesheet" && <Timesheets employees={employees} sheets={sheets} canEdit={canEdit} reload={load} setMsg={setMsg} onPrint={onPrint} />}
       {view === "payroll" && (openRun
-        ? <RunDetail run={runs.find(r => r.id === openRun)} employees={employees} settings={eff} canEdit={canEdit} onBack={() => { setOpenRun(null); load(); }} addTransaction={addTransaction} onPrint={onPrint} setMsg={setMsg} reload={load} />
-        : <RunList runs={runs} employees={employees} settings={eff} canEdit={canEdit} onOpen={setOpenRun} reload={load} setMsg={setMsg} />)}
+        ? <RunDetail run={runs.find(r => r.id === openRun)} sheets={sheets} employees={employees} settings={eff} canEdit={canEdit} onBack={() => { setOpenRun(null); load(); }} addTransaction={addTransaction} onPrint={onPrint} setMsg={setMsg} reload={load} />
+        : <RunList runs={runs} sheets={sheets} employees={employees} settings={eff} canEdit={canEdit} onOpen={setOpenRun} reload={load} setMsg={setMsg} />)}
       {view === "settings" && <PayrollSettings settings={eff} existing={settings} canEdit={canEdit} reload={load} setMsg={setMsg} />}
     </div>
   );
@@ -171,7 +180,7 @@ function Leave({ employees, leave, canEdit, reload, setMsg }) {
 }
 
 // ---------------- Payroll runs ----------------
-function RunList({ runs, employees, settings, canEdit, onOpen, reload, setMsg }) {
+function RunList({ runs, sheets, employees, settings, canEdit, onOpen, reload, setMsg }) {
   const now = new Date();
   const [period, setPeriod] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
   async function create() {
@@ -181,13 +190,16 @@ function RunList({ runs, employees, settings, canEdit, onOpen, reload, setMsg })
     const { data: run, error } = await supabase.from("payroll_runs").insert({ period, status: "draft" }).select().single();
     if (error) { setMsg("Could not create payroll: " + error.message); return; }
     const rows = active.map(e => {
-      const c = calcPayslip(e, {}, settings);
+      const ts = tsTotal(sheets, e.id, period);
+      const c = calcPayslip(e, e.pay_type !== "monthly" && ts > 0 ? { units: ts } : {}, settings);
       return { run_id: run.id, employee_id: e.id, employee_name: e.full_name, pay_type: e.pay_type, rate: e.rate, units: c.units, basic: c.basic, overtime: 0, bonus: 0, allowances: 0, gross: c.gross, paye: c.paye, uif_emp: c.uif_emp, uif_er: c.uif_er, sdl: c.sdl, other_deductions: 0, net: c.net };
     });
     const r2 = await supabase.from("payslips").insert(rows);
     if (r2.error) { setMsg("Payslips failed: " + r2.error.message); return; }
     await reload(); onOpen(run.id);
   }
+  const [flt, setFlt] = useState(EMPTY_FILTER);
+  const shownRuns = applyFilter(runs.map(r => ({ ...r, label: periodLabel(r.period) })), flt, "period", "__none", ["label", "period", "status"]);
   async function del(r) {
     if (r.status === "final" && !window.confirm("This payroll is finalised. Delete it anyway?")) return;
     if (!window.confirm(`Delete the ${periodLabel(r.period)} payroll and all its payslips?`)) return;
@@ -196,10 +208,11 @@ function RunList({ runs, employees, settings, canEdit, onOpen, reload, setMsg })
   return (
     <Card>
       <SectionTitle right={canEdit && <div style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="month" style={{ ...inputStyle, width: 170 }} value={period} onChange={e => setPeriod(e.target.value)} /><Button onClick={create}>+ New payroll</Button></div>}>Payroll runs</SectionTitle>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "4px 0 14px", flexWrap: "wrap" }}><span style={{ fontSize: 12, color: COLORS.textMute }}>Find a month:</span><input type="month" style={{ ...inputStyle, width: "auto" }} value={flt.month} onChange={e => setFlt({ ...flt, month: e.target.value })} />{flt.month && <Button variant="secondary" style={{ padding: "6px 14px" }} onClick={() => setFlt(EMPTY_FILTER)}>Clear</Button>}<span style={{ fontSize: 12, color: COLORS.textMute }}>{shownRuns.length} of {runs.length}</span></div>
       <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead><tr><Th>Month</Th><Th>Status</Th><Th right>Gross</Th><Th right>Net pay</Th><Th></Th></tr></thead>
         <tbody>
-          {runs.map(r => <RunRow key={r.id} r={r} onOpen={onOpen} onDel={del} canEdit={canEdit} />)}
+          {shownRuns.map(r => <RunRow key={r.id} r={r} onOpen={onOpen} onDel={del} canEdit={canEdit} />)}
           {!runs.length && <tr><Td><span style={{ color: COLORS.textMute }}>No payroll yet. Choose a month and click “New payroll”.</span></Td></tr>}
         </tbody>
       </table></div>
@@ -216,9 +229,10 @@ function RunRow({ r, onOpen, onDel, canEdit }) {
   );
 }
 
-function RunDetail({ run, employees, settings, canEdit, onBack, addTransaction, onPrint, setMsg, reload }) {
+function RunDetail({ run, sheets, employees, settings, canEdit, onBack, addTransaction, onPrint, setMsg, reload }) {
   const [lines, setLines] = useState(null);
   const [dirty, setDirty] = useState(false);
+  const [empQ, setEmpQ] = useState("");
   const locked = run.status === "final" || !canEdit;
   async function loadLines() { const { data } = await supabase.from("payslips").select("*").eq("run_id", run.id).order("employee_name"); setLines(data || []); setDirty(false); }
   useEffect(() => { loadLines(); }, [run.id]);
@@ -234,6 +248,17 @@ function RunDetail({ run, employees, settings, canEdit, onBack, addTransaction, 
     const results = await Promise.all(lines.map(l => supabase.from("payslips").update({ units: n(l.units), basic: l.basic, overtime: n(l.overtime), bonus: n(l.bonus), allowances: n(l.allowances), gross: l.gross, paye: l.paye, uif_emp: l.uif_emp, uif_er: l.uif_er, sdl: l.sdl, other_deductions: n(l.other_deductions), net: l.net }).eq("id", l.id)));
     const bad = results.find(r => r.error);
     if (bad) setMsg("Save failed: " + bad.error.message); else { setDirty(false); setMsg("Payroll saved."); }
+  }
+  function fillFromTimesheets() {
+    let cnt = 0;
+    setLines(ls => ls.map(l => {
+      const e = employees.find(x => x.id === l.employee_id);
+      if (!e || l.pay_type === "monthly") return l;
+      const t = tsTotal(sheets, l.employee_id, run.period);
+      if (!t) return l;
+      cnt++; return recalc({ ...l, units: t });
+    }));
+    setDirty(true); setMsg(cnt ? `Days/hours filled in from the timesheets for ${cnt} employee(s). Check, then Save.` : "No timesheet entries found for this month.");
   }
   async function finalise() {
     if (dirty) await save();
@@ -263,16 +288,18 @@ function RunDetail({ run, employees, settings, canEdit, onBack, addTransaction, 
           {!locked && <Button onClick={save}>{dirty ? "Save changes" : "Saved"}</Button>}
           {!locked && <Button variant="secondary" onClick={finalise}>Finalise payroll</Button>}
           {run.status === "final" && canEdit && <Button variant="secondary" onClick={reopen}>Re-open</Button>}
+          {!locked && <Button variant="secondary" onClick={fillFromTimesheets}>Fill days/hours from timesheets</Button>}
           <Button variant="secondary" onClick={() => onPrint({ type: "payrollSummary", payload: doc })}>Print summary</Button>
           <Button variant="secondary" onClick={exportCsv}>Export CSV</Button>
           {canEdit && <Button variant="secondary" onClick={postToTransactions}>Record net pay in Transactions</Button>}
         </div>
       </Card>
       <Card>
+        <div style={{ margin: "0 0 12px" }}><input type="search" placeholder="Find an employee…" value={empQ} onChange={e => setEmpQ(e.target.value)} style={{ ...inputStyle, width: 240 }} /></div>
         <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr><Th>Employee</Th><Th right>Days/hrs/months</Th><Th right>Basic</Th><Th right>Overtime</Th><Th right>Bonus</Th><Th right>Allowances</Th><Th right>Other deductions</Th><Th right>Gross</Th><Th right>PAYE</Th><Th right>UIF</Th><Th right>Net pay</Th><Th></Th></tr></thead>
           <tbody>
-            {lines.map(l => (
+            {lines.filter(l => l.employee_name.toLowerCase().includes(empQ.trim().toLowerCase())).map(l => (
               <tr key={l.id}><Td><b>{l.employee_name}</b><br /><small style={{ color: COLORS.textMute }}>{PAY_TYPES[l.pay_type]} · {fmtMoney(l.rate)}</small></Td>
                 <Td right>{inp(l, "units", 60)}<br /><small style={{ color: COLORS.textMute }}>{UNIT_LABEL[l.pay_type]}</small></Td>
                 <Td right>{fmtMoney(l.basic)}</Td><Td right>{inp(l, "overtime")}</Td><Td right>{inp(l, "bonus")}</Td><Td right>{inp(l, "allowances")}</Td><Td right>{inp(l, "other_deductions")}</Td>
@@ -354,6 +381,104 @@ export function PayrollSummaryDoc({ period, lines }) {
         </tbody>
       </table>
       <div style={{ fontSize: 11, marginTop: 12 }}>Employer UIF: {fmtMoney(sum("uif_er"))}{sum("sdl") > 0 ? ` · SDL: ${fmtMoney(sum("sdl"))}` : ""}</div>
+    </div>
+  );
+}
+
+// ---------------- Timesheets ----------------
+function Timesheets({ employees, sheets, canEdit, reload, setMsg, onPrint }) {
+  const now = new Date();
+  const [period, setPeriod] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
+  const active = employees.filter(e => e.status === "Active" || sheets.some(x => x.employee_id === e.id));
+  const [empId, setEmpId] = useState(active[0]?.id || "");
+  const emp = employees.find(e => e.id === empId);
+  const [vals, setVals] = useState({});
+  const [notes, setNotes] = useState({});
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    const v = {}, nt = {};
+    sheets.filter(x => x.employee_id === empId && String(x.work_date).slice(0, 7) === period).forEach(x => { v[x.work_date] = String(x.qty); nt[x.work_date] = x.note || ""; });
+    setVals(v); setNotes(nt); setDirty(false);
+  }, [empId, period, sheets]);
+  const unit = emp?.pay_type === "daily" ? "Days" : "Hours";
+  const total = Object.values(vals).reduce((s, v) => s + n(v), 0);
+  const amount = emp && emp.pay_type !== "monthly" ? round2(total * n(emp.rate)) : null;
+  const days = Array.from({ length: daysIn(period) }, (_, i) => i + 1);
+  async function save() {
+    const rows = [], del = [];
+    days.forEach(d => {
+      const k = iso(period, d), q = n(vals[k]);
+      if (vals[k] !== undefined && vals[k] !== "" && (q > 0 || notes[k])) rows.push({ employee_id: empId, work_date: k, qty: q, note: notes[k] || "" });
+      else del.push(k);
+    });
+    if (rows.length) { const r = await supabase.from("timesheets").upsert(rows, { onConflict: "employee_id,work_date" }); if (r.error) { setMsg("Save failed: " + r.error.message + " — has the Phase 4 SQL been run?"); return; } }
+    for (const k of del) await supabase.from("timesheets").delete().eq("employee_id", empId).eq("work_date", k);
+    setMsg("Timesheet saved."); setDirty(false); reload();
+  }
+  const set = (k, v) => { setVals(x => ({ ...x, [k]: v })); setDirty(true); };
+  const setNote = (k, v) => { setNotes(x => ({ ...x, [k]: v })); setDirty(true); };
+  const fillWeekdays = () => { const v = { ...vals }; days.forEach(d => { const dow = new Date(`${iso(period, d)}T12:00:00`).getDay(); if (dow >= 1 && dow <= 5 && (v[iso(period, d)] === undefined || v[iso(period, d)] === "")) v[iso(period, d)] = emp?.pay_type === "daily" ? "1" : "8"; }); setVals(v); setDirty(true); };
+  const printIt = () => onPrint({ type: "timesheet", payload: { period: periodLabel(period), employee: emp, unit, rows: days.filter(d => n(vals[iso(period, d)]) > 0 || notes[iso(period, d)]).map(d => ({ date: iso(period, d), dow: DOW[new Date(`${iso(period, d)}T12:00:00`).getDay()], qty: n(vals[iso(period, d)]), note: notes[iso(period, d)] || "" })), total, amount } });
+  // overview of everyone this month
+  const overview = employees.filter(e => e.status === "Active").map(e => ({ e, t: tsTotal(sheets, e.id, period) }));
+  return (
+    <>
+      <Card>
+        <SectionTitle sub="Enter the hours (or days) worked every day. Save as you go; at month end print it, then use “Fill days/hours from timesheets” inside the payroll." right={null}>Timesheet</SectionTitle>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
+          <select style={{ ...inputStyle, width: 260 }} value={empId} onChange={e => setEmpId(e.target.value)}>
+            <option value="">Select employee…</option>{active.map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}
+          </select>
+          <input type="month" style={{ ...inputStyle, width: 170 }} value={period} onChange={e => setPeriod(e.target.value)} />
+          {emp && <span style={{ fontSize: 12, color: COLORS.textMute }}>{PAY_TYPES[emp.pay_type]} · {fmtMoney(emp.rate)}</span>}
+        </div>
+        {!emp ? <div style={{ color: COLORS.textMute, fontSize: 13 }}>Choose an employee to fill in the timesheet.</div> : (
+          <>
+            <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginBottom: 12 }}>
+              <StatBlock label={`${unit} this month`} value={String(Math.round(total * 100) / 100)} />
+              {amount !== null && <StatBlock label={`Amount at ${fmtMoney(emp.rate)}`} value={fmtMoney(amount)} color={COLORS.green} />}
+              {amount === null && <div style={{ fontSize: 12, color: COLORS.textMute, alignSelf: "center" }}>Monthly salary: hours are for record only; the payslip uses 1 month.</div>}
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+              {canEdit && <Button onClick={save}>{dirty ? "Save timesheet" : "Saved"}</Button>}
+              {canEdit && <Button variant="secondary" onClick={fillWeekdays}>Fill empty weekdays ({emp.pay_type === "daily" ? "1 day" : "8 h"})</Button>}
+              <Button variant="secondary" onClick={printIt}>Print timesheet</Button>
+            </div>
+            <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr><Th>Date</Th><Th>Day</Th><Th right>{unit}</Th><Th>Note</Th></tr></thead>
+              <tbody>{days.map(d => { const k = iso(period, d); const dow = new Date(`${k}T12:00:00`).getDay(); const we = dow === 0 || dow === 6;
+                return (<tr key={k} style={{ background: we ? COLORS.paperDark : "transparent" }}>
+                  <Td><span className="ledger-mono">{k}</span></Td><Td>{DOW[dow]}</Td>
+                  <Td right><input disabled={!canEdit} inputMode="decimal" style={{ ...inputStyle, width: 80, textAlign: "right", padding: "4px 6px" }} value={vals[k] ?? ""} onChange={e => set(k, e.target.value)} /></Td>
+                  <Td><input disabled={!canEdit} style={{ ...inputStyle, padding: "4px 8px" }} placeholder="e.g. site, overtime, sick" value={notes[k] ?? ""} onChange={e => setNote(k, e.target.value)} /></Td></tr>); })}</tbody>
+            </table></div>
+          </>
+        )}
+      </Card>
+      <Card>
+        <SectionTitle sub={`All active employees – ${periodLabel(period)}`}>Month overview</SectionTitle>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}><thead><tr><Th>Employee</Th><Th>Pay type</Th><Th right>Total</Th><Th right>Amount</Th></tr></thead>
+          <tbody>{overview.map(({ e, t }) => <tr key={e.id}><Td><a href="#o" onClick={ev => { ev.preventDefault(); setEmpId(e.id); }} style={{ color: COLORS.brass, fontWeight: 600 }}>{e.full_name}</a></Td><Td>{PAY_TYPES[e.pay_type]}</Td><Td right>{t ? `${Math.round(t * 100) / 100} ${e.pay_type === "daily" ? "days" : "h"}` : "—"}</Td><Td right>{e.pay_type !== "monthly" && t ? fmtMoney(round2(t * n(e.rate))) : "—"}</Td></tr>)}
+            {!overview.length && <tr><Td><span style={{ color: COLORS.textMute }}>No active employees.</span></Td></tr>}</tbody></table>
+      </Card>
+    </>
+  );
+}
+
+export function TimesheetDoc({ period, employee, unit, rows, total, amount }) {
+  const c = { padding: "4px 6px", borderBottom: `1px solid ${COLORS.line}`, fontSize: 11 };
+  return (
+    <div>
+      <div className="ledger-serif" style={{ fontSize: 22, fontWeight: 700 }}>Timesheet</div>
+      <div style={{ fontSize: 12, color: COLORS.textMute, marginBottom: 12 }}>{period}</div>
+      <div style={{ fontSize: 14, fontWeight: 600 }}>{employee?.full_name}</div>
+      <div style={{ fontSize: 11, color: COLORS.textMute, marginBottom: 12 }}>{employee?.job_title || ""} {employee ? `· ${PAY_TYPES[employee.pay_type]} ${fmtMoney(employee.rate)}` : ""}</div>
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead><tr>{["Date", "Day", unit, "Note"].map((h, i) => <th key={h} style={{ ...c, textAlign: i === 2 ? "right" : "left", color: COLORS.textMute }}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map(r => <tr key={r.date}><td style={c}>{r.date}</td><td style={c}>{r.dow}</td><td style={{ ...c, textAlign: "right" }}>{r.qty || ""}</td><td style={c}>{r.note}</td></tr>)}
+          <tr><td style={{ ...c, fontWeight: 700 }} colSpan={2}>TOTAL</td><td style={{ ...c, fontWeight: 700, textAlign: "right" }}>{Math.round(total * 100) / 100}</td><td style={{ ...c, fontWeight: 700 }}>{amount !== null ? `Amount: ${fmtMoney(amount)}` : ""}</td></tr></tbody>
+      </table>
+      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 40, fontSize: 11 }}><div style={{ borderTop: `1px solid ${COLORS.ink}`, width: 220, paddingTop: 4 }}>Employee signature</div><div style={{ borderTop: `1px solid ${COLORS.ink}`, width: 220, paddingTop: 4 }}>Supervisor signature</div></div>
     </div>
   );
 }
