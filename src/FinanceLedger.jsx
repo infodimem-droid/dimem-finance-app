@@ -5,6 +5,8 @@ import {
   ResponsiveContainer, Legend
 } from "recharts";
 import { supabase } from './supabaseClient';
+import { BankInboxModule } from "./modules/bankinbox.jsx";
+import { AllocPicker, allocComplete, AllocBadge, postTransaction, allocateExisting, OVERHEAD } from "./modules/alloc.jsx";
 import SteelModule, { SteelQuoteDoc, SteelBreakdownDoc } from './modules/steel.jsx';
 import ContractorsModule from './modules/contractors.jsx';
 import StockModule, { StockListDoc } from './modules/stock.jsx';
@@ -88,7 +90,7 @@ const [authChecked, setAuthChecked] = useState(false);
         fetchUserRole(session.user.id);
         fetchClients();
         fetchProjects();
-        fetchTemplates();
+        fetchTemplates(); fetchCustomCats();
         fetchBranding();
         fetchTransactions();
         fetchQuotes();
@@ -105,7 +107,7 @@ const [authChecked, setAuthChecked] = useState(false);
         fetchUserRole(session.user.id);
         fetchClients();
         fetchProjects();
-        fetchTemplates();
+        fetchTemplates(); fetchCustomCats();
         fetchBranding();
         fetchTransactions();
         fetchQuotes();
@@ -155,6 +157,13 @@ const [authChecked, setAuthChecked] = useState(false);
     setSaveError(null); await fetchBranding();
   }
 
+  const [customCats, setCustomCats] = useState([]);
+  async function fetchCustomCats() {
+    const { data } = await supabase.from("custom_categories").select("*").order("name");
+    setCustomCats(data || []);
+  }
+  const catsIncome = [...CATEGORIES_INCOME, ...customCats.filter(c => c.type === "income").map(c => c.name)];
+  const catsExpense = [...CATEGORIES_EXPENSE, ...customCats.filter(c => c.type === "expense").map(c => c.name)];
   async function fetchTemplates() {
     const { data } = await supabase.from('email_templates').select('*');
     const m = {}; (data || []).forEach(t => { m[t.kind] = { subject: t.subject, body: t.body }; }); setTemplates(m);
@@ -293,9 +302,15 @@ const [authChecked, setAuthChecked] = useState(false);
   }, [printTarget]);
 
   async function addTransaction(t) {
-    const cleaned = { date: t.date, type: t.type, method: t.method, category: t.category, description: t.description || "", amount: t.amount };
-    const { error } = await supabase.from('transactions').insert(cleaned);
-    if (!error) fetchTransactions();
+    // Expenses recorded without a chosen job (e.g. payroll runs) count as general overhead.
+    const alloc = t.alloc !== undefined ? t.alloc : (t.type === "expense" ? OVERHEAD : null);
+    const res = await postTransaction({ date: t.date, type: t.type, method: t.method, category: t.category, description: t.description || "", amount: t.amount }, alloc, { projects, quotes, invoices }, userEmail);
+    if (!res.error) fetchTransactions(); else setNotice("Could not save: " + res.error.message);
+    if (res.jobCostError) setNotice("Saved, but the job cost line failed: " + res.jobCostError.message);
+  }
+  async function allocateTransaction(tx, alloc) {
+    const res = await allocateExisting(tx, alloc, { projects, quotes, invoices }, userEmail);
+    if (res.error) setNotice("Could not allocate: " + res.error.message); else fetchTransactions();
   }
   async function addClient(clientObj) {
     const name = (clientObj.name || "").trim();
@@ -343,7 +358,7 @@ const [authChecked, setAuthChecked] = useState(false);
   }
   async function deleteTransaction(id) {
     const { error } = await supabase.from('transactions').delete().eq('id', id);
-    if (!error) fetchTransactions();
+    if (!error) { await supabase.from('job_costs').delete().eq('source_tx', String(id)); fetchTransactions(); }
   }
   async function addInvoice(inv) {
     const reference = generateReference("INV", invoices);
@@ -504,6 +519,7 @@ const [authChecked, setAuthChecked] = useState(false);
     { id: "jobcosting", label: "Job Costing" },
     { id: "documents", label: "Documents" },
     { id: "email", label: "Email" },
+    { id: "bank", label: "Bank Inbox" },
     { id: "mywork", label: "My Work" },
     { id: "hr", label: "HR & Payroll" },
     { id: "branding", label: "Branding" },
@@ -559,7 +575,7 @@ if (!authChecked) return null;
         ) : tab === "dashboard" ? (
           <Dashboard projects={projects} quotes={quotes} allowedTabs={allowedTabs} setTab={setTab} canSee={id => allowedTabs.includes(id)} transactions={transactions} invoices={invoices} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} onUpdateSettings={updateCompanySettings} />
         ) : tab === "transactions" ? (
-          <TransactionsTab
+          <TransactionsTab catsIncome={catsIncome} catsExpense={catsExpense} projects={projects} quotes={quotes} invoices={invoices} allocateTransaction={allocateTransaction}
             transactions={transactions}
             addTransaction={addTransaction}
             deleteTransaction={deleteTransaction}
@@ -589,6 +605,8 @@ if (!authChecked) return null;
           <BrandingTab key={branding.id || "default"} branding={branding} onSave={saveBranding} canEdit={canEditModule(userRole, "branding")} />
         ) : tab === "jobcosting" ? (
           <JobCostingModule projects={projects} quotes={quotes} invoices={invoices} canEdit={canEditModule(userRole, "jobcosting")} onPrint={setPrintTarget} onSend={openEmail} userEmail={userEmail} />
+        ) : tab === "bank" ? (
+          <BankInboxModule projects={projects} quotes={quotes} invoices={invoices} userEmail={userEmail} catsIncome={catsIncome} catsExpense={catsExpense} reloadCategories={fetchCustomCats} reloadTransactions={fetchTransactions} canEdit={canEditModule(userRole, "bank")} />
         ) : tab === "email" ? (
           <EmailTab templates={templates} reloadTemplates={fetchTemplates} canEdit={canEditModule(userRole, "email")} />
         ) : tab === "jobs" ? (
@@ -1264,7 +1282,7 @@ function Dashboard({ projects, quotes, allowedTabs, transactions, invoices, vatR
         {setTab && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>{quick.map(([t, l], i) => <Button key={t} variant={i === 1 ? "primary" : "secondary"} onClick={() => setTab(t)}>+ {l}</Button>)}</div>}
       </div>
       <ProjectBoard projects={projects} quotes={quotes} invoices={invoices} allowed={allowedTabs || []} setTab={setTab} />
-      <AlertsPanel invoices={invoices} quotes={quotes} allowed={allowedTabs || []} setTab={setTab} />
+      <AlertsPanel transactions={transactions} invoices={invoices} quotes={quotes} allowed={allowedTabs || []} setTab={setTab} />
       <Card>
         <SectionTitle>Company settings</SectionTitle>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
@@ -1333,24 +1351,29 @@ function Dashboard({ projects, quotes, allowedTabs, transactions, invoices, vatR
 }
 
 // ---------- Transactions Tab ----------
-function TransactionsTab({ transactions, addTransaction, deleteTransaction, fileInputRef, handleCSVFile, importPreview, setImportPreview, confirmImport, importError, setImportError }) {
+function TransactionsTab({ catsIncome, catsExpense, projects, quotes, invoices, allocateTransaction, transactions, addTransaction, deleteTransaction, fileInputRef, handleCSVFile, importPreview, setImportPreview, confirmImport, importError, setImportError }) {
 const [form, setForm] = useState({ date: todayISO(), type: "income", method: "bank", category: CATEGORIES_INCOME[0], description: "", amount: "" });
   const [filterType, setFilterType] = useState("all");
   const [sortDesc, setSortDesc] = useState(true);
+  const [allocMsg, setAllocMsg] = useState("");
+  const [editAlloc, setEditAlloc] = useState(null);
 
   function submit(e) {
     e.preventDefault();
     const amt = parseFloat(form.amount);
     if (!form.date || isNaN(amt) || amt <= 0) return;
-    addTransaction({ ...form, amount: amt });
-    setForm({ date: form.date, type: form.type, method: form.method, category: form.type === "income" ? CATEGORIES_INCOME[0] : CATEGORIES_EXPENSE[0], description: "", amount: "" });
+    if (form.type === "expense" && !allocComplete(form.alloc)) { setAllocMsg("Choose which project, quotation, invoice or job card this expense belongs to (or General overhead)."); return; }
+    setAllocMsg("");
+    addTransaction({ ...form, amount: amt, alloc: allocComplete(form.alloc) ? form.alloc : null });
+    setForm({ alloc: null, date: form.date, type: form.type, method: form.method, category: form.type === "income" ? CATEGORIES_INCOME[0] : CATEGORIES_EXPENSE[0], description: "", amount: "" });
   }
 
-  const categoryOptions = form.type === "income" ? CATEGORIES_INCOME : CATEGORIES_EXPENSE;
+  const categoryOptions = form.type === "income" ? catsIncome : catsExpense;
 
   const shown = useMemo(() => {
     let list = transactions;
-    if (filterType !== "all") list = list.filter(t => t.type === filterType);
+    if (filterType === "unallocated") list = list.filter(t => t.type === "expense" && !t.alloc_type);
+    else if (filterType !== "all") list = list.filter(t => t.type === filterType);
     return [...list].sort((a, b) => sortDesc ? new Date(b.date) - new Date(a.date) : new Date(a.date) - new Date(b.date));
   }, [transactions, filterType, sortDesc]);
 
@@ -1367,7 +1390,7 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
             <Label>Type</Label>
             <select value={form.type} onChange={e => {
               const type = e.target.value;
-              setForm({ ...form, type, category: type === "income" ? CATEGORIES_INCOME[0] : CATEGORIES_EXPENSE[0] });
+              setForm({ ...form, type, alloc: null, category: type === "income" ? catsIncome[0] : catsExpense[0] });
             }} style={inputStyle}>
               <option value="income">Income</option>
               <option value="expense">Expense</option>
@@ -1394,8 +1417,13 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
             <Label>Amount</Label>
             <input className="ledger-input" type="number" min="0" step="0.01" placeholder="0.00" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} style={inputStyle} required />
           </div>
+          <div style={{ flex: "1 1 320px" }}>
+            <Label>{form.type === "expense" ? "Allocate to (required)" : "Linked to (optional)"}</Label>
+            <AllocPicker value={form.alloc} onChange={a => setForm({ ...form, alloc: a })} ctx={{ projects, quotes, invoices }} allowNone={form.type === "income"} />
+          </div>
           <Button type="submit">Add entry</Button>
         </form>
+        {allocMsg && <div style={{ color: COLORS.rust, fontSize: 13, marginTop: 8 }}>{allocMsg}</div>}
       </Card>
 
       <Card>
@@ -1441,6 +1469,7 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
               <option value="all">All types</option>
               <option value="income">Income only</option>
               <option value="expense">Expenses only</option>
+              <option value="unallocated">Expenses not allocated to a job</option>
             </select>
             <Button variant="secondary" onClick={() => setSortDesc(s => !s)}>{sortDesc ? "Newest first" : "Oldest first"}</Button>
           </div>
@@ -1452,7 +1481,7 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
             <table className="ledger-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr className="ledger-row-line">
-                  {["Date", "Category", "Method", "Description", "Amount", ""].map(h => (
+                  {["Date", "Category", "Method", "Description", "Allocated to", "Amount", ""].map(h => (
                     <th key={h} style={{ textAlign: h === "Amount" ? "right" : "left", padding: "6px", color: COLORS.textMute, fontWeight: 600, fontSize: 12, textTransform: "uppercase", letterSpacing: 0.4 }}>{h}</th>
                   ))}
                 </tr>
@@ -1464,6 +1493,19 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
                     <td style={{ padding: "8px 6px" }}>{t.category}</td>
                     <td style={{ padding: "8px 6px", textTransform: "capitalize", color: COLORS.textMute }}>{t.method}</td>
                     <td style={{ padding: "8px 6px", color: COLORS.textMute }}>{t.description}</td>
+                    <td style={{ padding: "8px 6px", minWidth: 190 }}>
+                      {editAlloc && editAlloc.id === t.id ? (
+                        <div>
+                          <AllocPicker value={editAlloc.alloc} onChange={a => setEditAlloc({ id: t.id, alloc: a })} ctx={{ projects, quotes, invoices }} allowNone={t.type === "income"} width={140} />
+                          <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                            <Button onClick={async () => { if (!allocComplete(editAlloc.alloc)) return; await allocateTransaction(t, editAlloc.alloc); setEditAlloc(null); }}>Save</Button>
+                            <Button variant="secondary" onClick={() => setEditAlloc(null)}>Cancel</Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button type="button" onClick={() => setEditAlloc({ id: t.id, alloc: t.alloc_type ? { type: t.alloc_type, id: t.alloc_id, label: t.alloc_label } : null })} style={{ border: "none", background: "none", cursor: "pointer", padding: 0, textAlign: "left", font: "inherit" }} title="Click to change"><AllocBadge tx={t} /></button>
+                      )}
+                    </td>
                     <td style={{ padding: "8px 6px", textAlign: "right", fontWeight: 600, color: t.type === "income" ? COLORS.green : COLORS.rust }} className="ledger-mono">
                       {t.type === "income" ? "+" : "-"}{fmtMoney(t.amount)}
                     </td>

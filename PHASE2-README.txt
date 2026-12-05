@@ -184,3 +184,23 @@ EMAIL: "Send" on quotes, invoices, statements, job cards and project reports.
   It makes the PDF, fills in the client's e-mail (from Clients), subject and message from
   editable templates (Email tab), then opens Gmail / your e-mail app. Attach the PDF
   (saved in Downloads) and press Send. The Email tab logs every document prepared.
+
+=====================================================================
+PHASE 2h – BANK E-MAIL INBOX (automatic transactions from bank notifications)
+=====================================================================
+1. Supabase > SQL Editor > New query: paste supabase/phase8.sql > Run (after phase1..7).
+2. Deploy the code as usual (npm install, npm run build, git add -A, git commit, git push).
+3. In the app open  Bank Inbox > Setup / test:
+   - paste one of your bank e-mails into the tester to see what the app understands;
+   - copy the Google Apps Script shown there into script.google.com (signed in to the mailbox that receives the bank e-mails),
+     the SEARCH line is already set to FNB (inContact@fnb.co.za); press Run once, then add a time trigger (every 5 minutes) for function "run".
+4. New bank e-mails appear under "To review". Choose Income/Expense and a category, then Post (or "Post + remember" to create a rule).
+5. Category rules: keyword -> category. Tick "post automatically" only for items you trust. You can also add your own categories.
+Only finance_manager and admin can see or change the Bank Inbox. Items are never posted twice (each e-mail is stored once).
+
+PHASE 2h (addition) – EXPENSES MUST BE ALLOCATED TO A JOB
+- Every expense (Transactions form and Bank Inbox) must be allocated to a Project, Quotation, Invoice, Job card or "General overhead" before it can be saved/posted. Income can optionally be linked the same way.
+- An expense allocated to a job is also recorded automatically as a cost line on that job (Job Costing), so profitability uses real bank figures. Deleting the transaction removes that cost line.
+- Old/CSV-imported expenses show "Not allocated"; click the entry in the Transactions list to allocate it. Filter: "Expenses not allocated to a job". The Dashboard "Needs attention" panel counts them.
+- Payroll postings count as General overhead. Category rules may carry the allocation "General overhead" (e.g. rent), which allows safe auto-posting.
+- Same SQL file: supabase/phase8.sql (adds the allocation columns).

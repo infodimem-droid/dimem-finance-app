@@ -6,7 +6,7 @@ const n = toNum;
 const addDays = (iso, d) => { const x = new Date(`${iso}T12:00:00`); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
 
 // "Needs attention" panel: everything that is late, expiring or running low, in one place.
-export default function AlertsPanel({ invoices, quotes, allowed, setTab }) {
+export default function AlertsPanel({ transactions, invoices, quotes, allowed, setTab }) {
   const [extra, setExtra] = useState({ items: [], moves: [], assets: [], jobs: [] });
   useEffect(() => {
     (async () => {
@@ -23,6 +23,8 @@ export default function AlertsPanel({ invoices, quotes, allowed, setTab }) {
   if (qs.length) out.push({ tab: "quotes", color: COLORS.brass, title: `${qs.length} quote${qs.length > 1 ? "s" : ""} expiring within 7 days`, text: "Follow up with the client: " + qs.slice(0, 3).map(q => q.client).join(", ") });
   const qe = (quotes || []).filter(q => q.status === "sent" && q.validUntil && q.validUntil < today);
   if (qe.length) out.push({ tab: "quotes", color: COLORS.textMute, title: `${qe.length} sent quote${qe.length > 1 ? "s" : ""} past the valid date`, text: "Mark them accepted or declined, or send a new one." });
+  const un = allowed.includes("transactions") ? (transactions || []).filter(t => t.type === "expense" && !t.alloc_type) : [];
+  if (un.length) out.push({ tab: "transactions", color: COLORS.rust, title: `${un.length} expense${un.length > 1 ? "s" : ""} not allocated to a job`, text: `${fmtMoney(un.reduce((s, t) => s + n(t.amount), 0))} – open Transactions > "Expenses not allocated to a job" and choose the project, quotation, invoice or job card.` });
   const have = {}; extra.moves.forEach(m => { have[m.item_id] = (have[m.item_id] || 0) + n(m.qty); });
   const low = extra.items.filter(i => n(i.min_qty) > 0 && (have[i.id] || 0) <= n(i.min_qty));
   if (low.length) out.push({ tab: "stock", color: COLORS.rust, title: `${low.length} stock item${low.length > 1 ? "s" : ""} low or out`, text: low.slice(0, 4).map(i => i.name).join(", ") + (low.length > 4 ? "…" : "") });
