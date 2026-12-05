@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { supabase } from "../supabaseClient";
-import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, fmtQty, todayISO, downloadCSV } from "../ui.jsx";
+import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, fmtQty, todayISO, downloadCSV, sentenceCase } from "../ui.jsx";
 import {
   LABOUR_CATS, LABOUR_UNITS, MANUAL_UNITS, EQUIP_UNITS, EST_STATUSES,
   makeSection, NEW_LINE, materialToLine, calcSection, calcEstimate, nextEstimateNumber, searchMaterials, lineFormula, newId,

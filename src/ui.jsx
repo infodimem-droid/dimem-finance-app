@@ -148,6 +148,18 @@ export function downloadCSV(filename, rows) {
 }
 
 // Parse what the user typed: accepts "0.5", "0,5", "1 250,50" (comma or dot as the decimal mark)
+// "INSTALLATION OF MOTOR. TESTING AND COMMISSIONING." -> "Installation of motor. Testing and commissioning."
+// Only text that is mostly capitals is changed; normal text is left exactly as typed.
+const KEEP_CAPS = ["VAT", "SANS", "PVC", "HDPE", "CNC", "MIG", "TIG", "ATM", "SARS", "UPN", "UPE", "RHS", "SHS", "CHS", "IPE", "HEA", "HEB", "DC", "AC", "LED", "UK", "SA", "DIMEM"];
+export function sentenceCase(text) {
+  const t = String(text ?? "");
+  const letters = t.replace(/[^A-Za-z]/g, "");
+  if (letters.length < 4 || letters.replace(/[^A-Z]/g, "").length / letters.length < 0.6) return t;
+  let out = t.toLowerCase().replace(/(^|[.!?:]\s+|\n\s*)([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  out = out.replace(/\b([a-z]+)\b/g, w => (KEEP_CAPS.includes(w.toUpperCase()) ? w.toUpperCase() : w));
+  return out.replace(/^([a-z])/, c => c.toUpperCase());
+}
+
 export function toNum(v) {
   if (typeof v === "number") return isFinite(v) ? v : 0;
   const s = String(v ?? "").replace(/\s/g, "").replace(",", ".");

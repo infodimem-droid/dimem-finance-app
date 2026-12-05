@@ -25,7 +25,7 @@ import HRModule, { PayslipDoc, PayrollSummaryDoc, TimesheetDoc } from './modules
 import { BrandingContext, useBranding, BrandingTab, cacheLogo, cachedLogo } from './branding.jsx';
 import { DEFAULT_BRANDING } from './defaultBranding.js';
 import { tabsForRole, canEditModule, normaliseRole } from './roles.js';
-import { FilterBar, EMPTY_FILTER, applyFilter, getTheme, setTheme, toNum, fmtQtyShown, COLORS, uid, fmtMoney, todayISO, Card, SectionTitle, StatBlock, Button, Label, inputStyle } from './ui.jsx';
+import { FilterBar, EMPTY_FILTER, applyFilter, getTheme, setTheme, toNum, fmtQtyShown, sentenceCase, COLORS, uid, fmtMoney, todayISO, Card, SectionTitle, StatBlock, Button, Label, inputStyle } from './ui.jsx';
 // ---------- Design tokens ----------
 
 const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');`;
@@ -405,7 +405,7 @@ const [authChecked, setAuthChecked] = useState(false);
     const valid = new Date(); valid.setDate(valid.getDate() + (Number(q.validDays) || 30));
     const existing = clients.find(c => c.name === q.client);
     const clientInfo = existing ? { name: existing.name, reg: existing.reg, vat: existing.vat, address: existing.address, contact: existing.contact, phone: existing.phone, email: existing.email } : { name: q.client, address: q.clientAddress || "" };
-    const { error } = await supabase.from('quotes').insert({ reference, client_name: q.client, client_info: clientInfo, project: q.project, issue_date: today, valid_until: valid.toISOString().slice(0, 10), status: "draft", items: q.items.map(it => ({ id: uid(), ...it })), layout: "sections", amount: q.amount, estimate_id: q.estimateId || null, project_id: q.projectId || null });
+    const { error } = await supabase.from('quotes').insert({ reference, client_name: q.client, client_info: clientInfo, project: q.project, issue_date: today, valid_until: valid.toISOString().slice(0, 10), status: "draft", items: q.items.map(it => ({ id: uid(), ...it })), layout: "detailed", amount: q.amount, estimate_id: q.estimateId || null, project_id: q.projectId || null });
     if (error) return null;
     fetchQuotes();
     return reference;
@@ -1080,6 +1080,42 @@ function groupSections(items) {
   return groups;
 }
 
+// Click-to-open details of a quotation / invoice: every line with its quantity and price.
+function DocDetails({ doc, kind, colSpan }) {
+  const items = (doc.items && doc.items.length) ? doc.items : [];
+  const groups = groupSections(items);
+  const total = computeItemsTotal(items);
+  const cell = { padding: "5px 8px" };
+  return (
+    <tr className="ledger-row-line" data-testid="doc-details">
+      <td colSpan={colSpan} style={{ padding: "4px 6px 14px 22px", background: COLORS.paperDark }}>
+        <div style={{ fontSize: 12, color: COLORS.textMute, margin: "6px 0" }}>
+          {kind === "quote" ? "Quotation" : "Invoice"} <b style={{ color: COLORS.textMain }}>{doc.reference}</b> · {doc.client}{doc.project ? " · " + doc.project : ""}{doc.quoteRef ? " · from quotation " + doc.quoteRef : ""}
+        </div>
+        {items.length === 0 ? <div style={{ fontSize: 13, color: COLORS.textMain }}>No line items saved (total {fmtMoney(doc.amount)}).</div> : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, color: COLORS.textMain }}>
+            <thead><tr style={{ color: COLORS.textMute, textAlign: "left" }}><th style={cell}>Description</th><th style={{ ...cell, textAlign: "right" }}>Qty</th><th style={{ ...cell, textAlign: "right" }}>Unit price</th><th style={{ ...cell, textAlign: "right" }}>Amount</th></tr></thead>
+            <tbody>
+              {groups.map((g, gi) => (
+                <React.Fragment key={g.id + gi}>
+                  {g.title !== null && <tr><td colSpan={4} style={{ ...cell, fontWeight: 700, borderTop: `1px solid ${COLORS.line}` }}>{g.title || "—"}</td></tr>}
+                  {g.rows.map(it => it.type === "note"
+                    ? <tr key={it.id}><td colSpan={4} style={{ ...cell, color: COLORS.textMute, whiteSpace: "pre-line" }}>{it.description}</td></tr>
+                    : <tr key={it.id} style={{ borderTop: `1px solid ${COLORS.line}` }}>
+                        <td style={cell}>{it.description || "—"}</td>
+                        <td style={{ ...cell, textAlign: "right" }} className="ledger-mono">{fmtQtyShown(it.quantity)}{it.unit ? " " + it.unit : ""}</td>
+                        <td style={{ ...cell, textAlign: "right" }} className="ledger-mono">{fmtMoney(toNum(it.unitPrice))}</td>
+                        <td style={{ ...cell, textAlign: "right" }} className="ledger-mono">{fmtMoney(toNum(it.quantity) * toNum(it.unitPrice))}</td></tr>)}
+                  {g.title !== null && <tr><td colSpan={3} style={{ ...cell, textAlign: "right", fontWeight: 600 }}>Section total</td><td style={{ ...cell, textAlign: "right", fontWeight: 600 }} className="ledger-mono">{fmtMoney(g.total)}</td></tr>}
+                </React.Fragment>))}
+              <tr style={{ borderTop: `2px solid ${COLORS.line}` }}><td colSpan={3} style={{ ...cell, textAlign: "right", fontWeight: 700 }}>Total of items (excl. VAT)</td><td style={{ ...cell, textAlign: "right", fontWeight: 700 }} className="ledger-mono">{fmtMoney(total)}</td></tr>
+            </tbody>
+          </table>)}
+      </td>
+    </tr>
+  );
+}
+
 function LineItemsEditor({ items, setItems, layout, setLayout }) {
   function updateItem(id, field, value) {
     setItems(items.map(it => it.id === id ? { ...it, [field]: value } : it));
@@ -1149,6 +1185,7 @@ function LineItemsEditor({ items, setItems, layout, setLayout }) {
           <Button type="button" variant="secondary" onClick={addItem}>+ Add item</Button>
           <Button type="button" variant="secondary" onClick={addSection}>+ Add section</Button>
           <Button type="button" variant="secondary" onClick={addNote}>+ Add note</Button>
+          <Button type="button" variant="secondary" onClick={() => setItems(items.map(it => ({ ...it, description: sentenceCase(it.description) })))} title="Changes DESCRIPTIONS TYPED IN CAPITALS to normal sentence case">Fix CAPITALS</Button>
         </div>
         <div className="ledger-mono" style={{ fontSize: 15, fontWeight: 700 }}>Total: {fmtMoney(total)}</div>
       </div>
@@ -1588,6 +1625,7 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
 
 // ---------- Invoices Tab ----------
 function InvoicesTab({ projects, onSend, invoices, addInvoice, updateInvoice, updateInvoiceStatus, updatePaidDate, deleteInvoice, onPrint, clients, addClient }) {
+  const [openId, setOpenId] = useState(null);
   const [form, setForm] = useState({ client: "", project: "", issueDate: todayISO(), dueDate: todayISO(), status: "unpaid" });
   const [items, setItems] = useState([{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
     const [editingId, setEditingId] = useState(null);
@@ -1738,14 +1776,15 @@ function InvoicesTab({ projects, onSend, invoices, addInvoice, updateInvoice, up
                 {sorted.map(i => {
                   const isOverdue = i.status !== "paid" && new Date(i.dueDate) < now;
                   return (
-                    <tr key={i.id} className="ledger-row-line">
-                      <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }} className="ledger-mono">{i.reference || "—"}</td>
+                    <React.Fragment key={i.id}>
+                    <tr className="ledger-row-line" onClick={() => setOpenId(openId === i.id ? null : i.id)} style={{ cursor: "pointer" }} title="Click to see the items and prices">
+                      <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }} className="ledger-mono">{openId === i.id ? "▾" : "▸"} {i.reference || "—"}</td>
                       <td style={{ padding: "8px 6px" }}>{i.client}</td>
                       <td style={{ padding: "8px 6px" }}>{i.project || "—"}</td>
                       <td style={{ padding: "8px 6px" }} className="ledger-mono">{i.issueDate}</td>
                       <td style={{ padding: "8px 6px" }} className="ledger-mono">{i.dueDate}</td>
                       <td style={{ padding: "8px 6px", textAlign: "right", fontWeight: 600 }} className="ledger-mono">{fmtMoney(i.amount)}</td>
-                      <td style={{ padding: "8px 6px" }}>
+                      <td onClick={e => e.stopPropagation()} style={{ padding: "8px 6px" }}>
                         <span style={{
                           fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 10, textTransform: "uppercase", letterSpacing: 0.3,
                           background: i.status === "paid" ? COLORS.greenSoft : isOverdue ? COLORS.rustSoft : COLORS.warnSoft,
@@ -1763,7 +1802,7 @@ function InvoicesTab({ projects, onSend, invoices, addInvoice, updateInvoice, up
                           />
                         )}
                       </td>
-                      <td style={{ padding: "8px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
+                      <td onClick={e => e.stopPropagation()} style={{ padding: "8px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
                         <button onClick={() => onPrint({ type: "invoice", payload: { invoice: i } })} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Print</button>
                         <button onClick={() => onSend({ kind: "invoice", ref: i.reference, clientName: i.client, clientEmail: i.clientInfo && i.clientInfo.email, project: i.project, printTarget: { type: "invoice", payload: { invoice: i } }, filename: `Invoice ${i.reference || ""}` })} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Send</button>
                         <button onClick={() => startEdit(i)} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Edit</button>
@@ -1774,6 +1813,8 @@ function InvoicesTab({ projects, onSend, invoices, addInvoice, updateInvoice, up
                         <button onClick={() => deleteInvoice(i.id)} style={{ background: "none", border: "none", color: COLORS.textMute, cursor: "pointer", fontSize: 12 }}>Remove</button>
                       </td>
                     </tr>
+                    {openId === i.id && <DocDetails doc={i} kind="invoice" colSpan={8} />}
+                    </React.Fragment>
                   );
                 })}
               </tbody>
@@ -2008,6 +2049,7 @@ function ClientsTab({ clients, addClient, updateClient, deleteClient }) {
 }
 // ---------- Quotes Tab ----------
 function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuoteStatus, deleteQuote, convertQuoteToInvoice, copyQuoteToInvoice, onPrint, clients, addClient }) {
+  const [openId, setOpenId] = useState(null);
   const [form, setForm] = useState({ client: "", project: "", issueDate: todayISO(), validUntil: todayISO(), status: "draft" });
   const [items, setItems] = useState([{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
     const [editingId, setEditingId] = useState(null);
@@ -2167,14 +2209,15 @@ function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuot
                 {sorted.map(q => {
                   const sc = statusColors[q.status] || statusColors.draft;
                   return (
-                    <tr key={q.id} className="ledger-row-line">
-                      <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }} className="ledger-mono">{q.reference || "—"}</td>
+                    <React.Fragment key={q.id}>
+                    <tr className="ledger-row-line" onClick={() => setOpenId(openId === q.id ? null : q.id)} style={{ cursor: "pointer" }} title="Click to see the items and prices">
+                      <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }} className="ledger-mono">{openId === q.id ? "▾" : "▸"} {q.reference || "—"}</td>
                       <td style={{ padding: "8px 6px" }}>{q.client}</td>
                       <td style={{ padding: "8px 6px" }}>{q.project || "—"}</td>
                       <td style={{ padding: "8px 6px" }} className="ledger-mono">{q.issueDate}</td>
                       <td style={{ padding: "8px 6px" }} className="ledger-mono">{q.validUntil}</td>
                       <td style={{ padding: "8px 6px", textAlign: "right", fontWeight: 600 }} className="ledger-mono">{fmtMoney(q.amount)}</td>
-                      <td style={{ padding: "8px 6px" }}>
+                      <td onClick={e => e.stopPropagation()} style={{ padding: "8px 6px" }}>
                         <select
                           value={q.status}
                           onChange={e => updateQuoteStatus(q.id, e.target.value)}
@@ -2191,7 +2234,7 @@ function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuot
                           {q.status === "converted" && <option value="converted">Converted</option>}
                         </select>
                       </td>
-                      <td style={{ padding: "8px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
+                      <td onClick={e => e.stopPropagation()} style={{ padding: "8px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
                         <button onClick={() => onPrint({ type: "quote", payload: { quote: q } })} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Print</button>
                         <button onClick={() => onSend({ kind: "quotation", ref: q.reference, clientName: q.client, clientEmail: q.clientInfo && q.clientInfo.email, project: q.project, printTarget: { type: "quote", payload: { quote: q } }, filename: `Quotation ${q.reference || ""}` })} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Send</button>
                         <button onClick={() => startEdit(q)} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Edit</button>
@@ -2203,6 +2246,8 @@ function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuot
                         <button onClick={() => deleteQuote(q.id)} style={{ background: "none", border: "none", color: COLORS.textMute, cursor: "pointer", fontSize: 12 }}>Remove</button>
                       </td>
                     </tr>
+                    {openId === q.id && <DocDetails doc={q} kind="quote" colSpan={8} />}
+                    </React.Fragment>
                   );
                 })}
               </tbody>

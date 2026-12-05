@@ -209,3 +209,10 @@ PHASE 2h (addition) – IMPORTING THE OLD BANK TRANSACTIONS (Mar–Nov 2026)
 1. Transactions tab > Import from CSV > choose DiMEM_Bank_Transactions_Mar-Nov_2026.csv > check the preview > Import. Rows already in the app are skipped; new categories are added to the category lists automatically. Do it once only.
 2. Bank balance card (top of Transactions): type the opening balance (closing balance of February) and start date 2026-03-01 > Save. OR, right after the import, type your real bank balance after the last imported transaction (14 Nov) and press "Match it". The Dashboard bank balance uses the same figure.
 3. Tidy up: search (e.g. "Sasol"), tick the rows (or "Select all … shown"), then set the category and/or allocate them to a job in one step. Use the month and type filters and the "Expenses not allocated to a job" filter. The list shows 100 rows per page.
+
+PHASE 2h (addition) – QUOTATION FROM AN ESTIMATE
+- "Create quotation" now makes one normal line per estimate section: description in sentence case (only text typed in CAPITALS is changed), Qty 1, Unit price = the section total, full-detail layout (Qty / Unit price / Amount columns). Change the quantity or price in the quote as needed.
+- New "Fix CAPITALS" button in the quote/invoice item editor converts descriptions typed in capitals (keeps VAT, PVC, UPN, SANS etc.).
+
+PHASE 2h (addition) – QUOTE / INVOICE DETAILS IN THE LIST
+- Click any quotation or invoice row (or its number, marked ▸) to open its details under the row: every section, item, quantity, unit price and amount, section totals and the total. Click again to close. The action buttons and the status control do not open it.
