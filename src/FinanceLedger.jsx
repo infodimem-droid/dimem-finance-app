@@ -6,7 +6,8 @@ import {
 } from "recharts";
 import { supabase } from './supabaseClient';
 import { BankInboxModule } from "./modules/bankinbox.jsx";
-import { AllocPicker, allocComplete, AllocBadge, postTransaction, allocateExisting, OVERHEAD } from "./modules/alloc.jsx";
+import { AllocPicker, allocComplete, AllocBadge, postTransaction, allocateExisting, bulkAllocate, bulkCategory, OVERHEAD } from "./modules/alloc.jsx";
+import { BankBalanceCard, bankBalanceFor } from "./modules/bankbalance.jsx";
 import SteelModule, { SteelQuoteDoc, SteelBreakdownDoc } from './modules/steel.jsx';
 import ContractorsModule from './modules/contractors.jsx';
 import StockModule, { StockListDoc } from './modules/stock.jsx';
@@ -80,6 +81,8 @@ const [authChecked, setAuthChecked] = useState(false);
   const [vatRegistered, setVatRegistered] = useState(false);
   const [vatRate, setVatRate] = useState(15);
   const [vatNumber, setVatNumber] = useState("");
+  const [openingBalance, setOpeningBalance] = useState(0);
+  const [openingDate, setOpeningDate] = useState("");
 
   // Check for an existing Supabase session, and keep it in sync as it changes
   useEffect(() => {
@@ -218,6 +221,8 @@ const [authChecked, setAuthChecked] = useState(false);
       setVatRegistered(data.vat_registered);
       setVatRate(data.vat_rate);
       setVatNumber(data.vat_number || "");
+      setOpeningBalance(Number(data.opening_balance) || 0);
+      setOpeningDate(data.opening_date || "");
     }
   }
 
@@ -466,6 +471,8 @@ const [authChecked, setAuthChecked] = useState(false);
             setImportError("No valid rows found. Expected columns: date, type, category, description, amount.");
             return;
           }
+          const seen = {}; transactions.forEach(t => { const k = [t.date, t.type, Number(t.amount).toFixed(2), String(t.description || "").trim().toLowerCase()].join("|"); seen[k] = (seen[k] || 0) + 1; });
+          rows.forEach(r => { const k = [r.date, r.type, Number(r.amount).toFixed(2), String(r.description || "").trim().toLowerCase()].join("|"); if (seen[k] > 0) { seen[k]--; r.dup = true; } });
           setImportPreview(rows);
         } catch (err) {
           setImportError("Couldn't read that file. Check it has date, type, category, description, amount columns.");
@@ -495,11 +502,26 @@ const [authChecked, setAuthChecked] = useState(false);
   }
 
   async function confirmImport() {
-    const rows = importPreview.map(r => ({ date: r.date, type: r.type, method: r.method === "cash" ? "cash" : "bank", category: r.category, description: r.description || "", amount: r.amount }));
-    const { error } = await supabase.from('transactions').insert(rows);
-    if (error) { setImportError("Import failed: " + error.message); return; }
+    const fresh = importPreview.filter(r => !r.dup);
+    const rows = fresh.map(r => ({ date: r.date, type: r.type, method: r.method === "cash" ? "cash" : "bank", category: r.category, description: r.description || "", amount: r.amount }));
+    setImportError(null); setNotice("Importing " + rows.length + " transactions…");
+    for (let i = 0; i < rows.length; i += 300) {
+      const { error } = await supabase.from('transactions').insert(rows.slice(i, i + 300));
+      if (error) { setImportError("Import stopped after " + i + " rows: " + error.message); setNotice(null); await fetchTransactions(); return; }
+    }
+    // categories that are new to the app are added to the lists so they can be picked and renamed later
+    const known = { income: new Set(catsIncome), expense: new Set(catsExpense) };
+    const add = []; fresh.forEach(r => { if (r.category && !known[r.type].has(r.category)) { known[r.type].add(r.category); add.push({ type: r.type, name: r.category }); } });
+    if (add.length) { await supabase.from('custom_categories').insert(add); await fetchCustomCats(); }
     await fetchTransactions();
     setImportPreview(null);
+    setNotice(rows.length + " transactions imported" + (add.length ? ", " + add.length + " new categories added" : "") + (importPreview.length - rows.length ? ", " + (importPreview.length - rows.length) + " skipped because they are already in the app" : "") + ".");
+  }
+  async function bulkSetCategory(txs, category) {
+    const r = await bulkCategory(txs, category); if (r.error) setNotice("Could not change category: " + r.error.message); else { await fetchTransactions(); setNotice(txs.length + " transactions set to " + category + "."); }
+  }
+  async function bulkSetAllocation(txs, alloc) {
+    const r = await bulkAllocate(txs, alloc, { projects, quotes, invoices }, userEmail); if (r.error) setNotice("Could not allocate: " + r.error.message); else { await fetchTransactions(); setNotice(txs.length + " transactions allocated."); }
   }
 
   const tabs = [
@@ -573,9 +595,9 @@ if (!authChecked) return null;
         {!loaded ? null : !visibleTabs.some(t => t.id === tab) ? (
           <Card>You do not have access to this section.</Card>
         ) : tab === "dashboard" ? (
-          <Dashboard projects={projects} quotes={quotes} allowedTabs={allowedTabs} setTab={setTab} canSee={id => allowedTabs.includes(id)} transactions={transactions} invoices={invoices} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} onUpdateSettings={updateCompanySettings} />
+          <Dashboard openingBalance={openingBalance} openingDate={openingDate} projects={projects} quotes={quotes} allowedTabs={allowedTabs} setTab={setTab} canSee={id => allowedTabs.includes(id)} transactions={transactions} invoices={invoices} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} onUpdateSettings={updateCompanySettings} />
         ) : tab === "transactions" ? (
-          <TransactionsTab catsIncome={catsIncome} catsExpense={catsExpense} projects={projects} quotes={quotes} invoices={invoices} allocateTransaction={allocateTransaction}
+          <TransactionsTab openingBalance={openingBalance} openingDate={openingDate} onUpdateSettings={updateCompanySettings} bulkSetCategory={bulkSetCategory} bulkSetAllocation={bulkSetAllocation} catsIncome={catsIncome} catsExpense={catsExpense} projects={projects} quotes={quotes} invoices={invoices} allocateTransaction={allocateTransaction}
             transactions={transactions}
             addTransaction={addTransaction}
             deleteTransaction={deleteTransaction}
@@ -1235,7 +1257,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
   );
 }
 // ---------- Dashboard ----------
-function Dashboard({ projects, quotes, allowedTabs, transactions, invoices, vatRegistered, vatRate, vatNumber, onUpdateSettings, setTab, canSee }) {
+function Dashboard({ openingBalance, openingDate, projects, quotes, allowedTabs, transactions, invoices, vatRegistered, vatRate, vatNumber, onUpdateSettings, setTab, canSee }) {
   const B = useBranding();
   const [vatForm, setVatForm] = useState({ vatRegistered, vatRate, vatNumber });
   const now = new Date();
@@ -1251,7 +1273,7 @@ function Dashboard({ projects, quotes, allowedTabs, transactions, invoices, vatR
   const net = income - expense;
 
   const cashBalance = transactions.filter(t => t.method === "cash").reduce((s, t) => s + (t.type === "income" ? Number(t.amount) : -Number(t.amount)), 0);
-  const bankBalance = transactions.filter(t => t.method === "bank").reduce((s, t) => s + (t.type === "income" ? Number(t.amount) : -Number(t.amount)), 0);
+  const bankBalance = bankBalanceFor(transactions, openingBalance, openingDate);
 
   const outstanding = invoices.filter(i => i.status !== "paid");
   const outstandingTotal = outstanding.reduce((s, i) => s + Number(i.amount), 0);
@@ -1351,11 +1373,18 @@ function Dashboard({ projects, quotes, allowedTabs, transactions, invoices, vatR
 }
 
 // ---------- Transactions Tab ----------
-function TransactionsTab({ catsIncome, catsExpense, projects, quotes, invoices, allocateTransaction, transactions, addTransaction, deleteTransaction, fileInputRef, handleCSVFile, importPreview, setImportPreview, confirmImport, importError, setImportError }) {
+function TransactionsTab({ openingBalance, openingDate, onUpdateSettings, bulkSetCategory, bulkSetAllocation, catsIncome, catsExpense, projects, quotes, invoices, allocateTransaction, transactions, addTransaction, deleteTransaction, fileInputRef, handleCSVFile, importPreview, setImportPreview, confirmImport, importError, setImportError }) {
 const [form, setForm] = useState({ date: todayISO(), type: "income", method: "bank", category: CATEGORIES_INCOME[0], description: "", amount: "" });
   const [filterType, setFilterType] = useState("all");
   const [sortDesc, setSortDesc] = useState(true);
   const [allocMsg, setAllocMsg] = useState("");
+  const [q, setQ] = useState("");
+  const [month, setMonth] = useState("");
+  const [page, setPage] = useState(0);
+  const [sel, setSel] = useState(() => new Set());
+  const [bulkCat, setBulkCat] = useState("");
+  const [bulkAlloc, setBulkAlloc] = useState(null);
+  const PAGE = 100;
   const [editAlloc, setEditAlloc] = useState(null);
 
   function submit(e) {
@@ -1374,11 +1403,22 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
     let list = transactions;
     if (filterType === "unallocated") list = list.filter(t => t.type === "expense" && !t.alloc_type);
     else if (filterType !== "all") list = list.filter(t => t.type === filterType);
+    if (month) list = list.filter(t => String(t.date).startsWith(month));
+    if (q.trim()) { const w = q.trim().toLowerCase(); list = list.filter(t => `${t.description || ""} ${t.category || ""} ${t.alloc_label || ""} ${t.amount}`.toLowerCase().includes(w)); }
     return [...list].sort((a, b) => sortDesc ? new Date(b.date) - new Date(a.date) : new Date(a.date) - new Date(b.date));
-  }, [transactions, filterType, sortDesc]);
+  }, [transactions, filterType, sortDesc, q, month]);
+  const months = useMemo(() => [...new Set(transactions.map(t => String(t.date).slice(0, 7)))].sort().reverse(), [transactions]);
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+  const pageRows = shown.slice(page * PAGE, page * PAGE + PAGE);
+  useEffect(() => { setPage(0); }, [filterType, q, month, sortDesc]);
+  const selected = transactions.filter(t => sel.has(t.id));
+  const selTypes = [...new Set(selected.map(t => t.type))];
+  const bulkCats = selTypes.length === 1 ? (selTypes[0] === "income" ? catsIncome : catsExpense) : [...new Set([...catsIncome, ...catsExpense])];
+  const toggle = id => setSel(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      <BankBalanceCard transactions={transactions} openingBalance={openingBalance} openingDate={openingDate} onSave={onUpdateSettings} canEdit />
       <Card>
         <SectionTitle>Add a transaction</SectionTitle>
         <form onSubmit={submit} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end" }}>
@@ -1437,7 +1477,7 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
         {importError && <div style={{ color: COLORS.rust, fontSize: 13, marginTop: 8 }}>{importError}</div>}
         {importPreview && (
           <div style={{ marginTop: 14 }}>
-            <div style={{ fontSize: 13, color: COLORS.textMute, marginBottom: 8 }}>{importPreview.length} row(s) ready to import:</div>
+            <div style={{ fontSize: 13, color: COLORS.textMute, marginBottom: 8 }}>{importPreview.length} row(s) in the file ({importPreview.filter(r => r.dup).length} already in the app and will be skipped). Income {fmtMoney(importPreview.filter(r => !r.dup && r.type === "income").reduce((s, r) => s + r.amount, 0))} · Expenses {fmtMoney(importPreview.filter(r => !r.dup && r.type === "expense").reduce((s, r) => s + r.amount, 0))}:</div>
             <div style={{ maxHeight: 220, overflowY: "auto", border: `1px solid ${COLORS.line}`, borderRadius: 6 }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                 <tbody>
@@ -1454,7 +1494,7 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
               </table>
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-              <Button onClick={confirmImport}>Import {importPreview.length} rows</Button>
+              <Button onClick={confirmImport}>Import {importPreview.filter(r => !r.dup).length} rows</Button>
               <Button variant="secondary" onClick={() => { setImportPreview(null); setImportError(null); }}>Cancel</Button>
             </div>
           </div>
@@ -1464,7 +1504,11 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
       <Card>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <SectionTitle>All transactions ({shown.length})</SectionTitle>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input className="ledger-input" type="search" placeholder="Search description, category, job…" value={q} onChange={e => setQ(e.target.value)} style={{ ...inputStyle, width: 240 }} />
+            <select value={month} onChange={e => setMonth(e.target.value)} style={{ ...inputStyle, width: 130 }}>
+              <option value="">All months</option>{months.map(m => <option key={m} value={m}>{m}</option>)}
+            </select>
             <select value={filterType} onChange={e => setFilterType(e.target.value)} style={{ ...inputStyle, width: 140 }}>
               <option value="all">All types</option>
               <option value="income">Income only</option>
@@ -1474,6 +1518,18 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
             <Button variant="secondary" onClick={() => setSortDesc(s => !s)}>{sortDesc ? "Newest first" : "Oldest first"}</Button>
           </div>
         </div>
+        {sel.size > 0 && (
+          <div data-testid="bulk-bar" style={{ marginTop: 10, padding: 10, border: `1px solid ${COLORS.brass}`, borderRadius: 6, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <b style={{ color: COLORS.textMain }}>{sel.size} selected</b>
+            <div><Label>Set category</Label>
+              <div style={{ display: "flex", gap: 6 }}><select data-testid="bulk-cat" className="ledger-input" style={{ ...inputStyle, width: 190 }} value={bulkCat} onChange={e => setBulkCat(e.target.value)}><option value="">Choose…</option>{bulkCats.map(c => <option key={c}>{c}</option>)}</select>
+                <Button onClick={async () => { if (!bulkCat) return; await bulkSetCategory(selected, bulkCat); setSel(new Set()); setBulkCat(""); }}>Apply category</Button></div></div>
+            <div><Label>Allocate to</Label>
+              <div style={{ display: "flex", gap: 6 }}><AllocPicker value={bulkAlloc} onChange={setBulkAlloc} ctx={{ projects, quotes, invoices }} width={140} />
+                <Button onClick={async () => { if (!allocComplete(bulkAlloc)) return; await bulkSetAllocation(selected, bulkAlloc); setSel(new Set()); setBulkAlloc(null); }}>Apply allocation</Button></div></div>
+            <Button variant="secondary" onClick={() => setSel(new Set())}>Clear selection</Button>
+          </div>)}
+        {shown.length > 0 && sel.size < shown.length && <div style={{ marginTop: 8 }}><Button variant="secondary" onClick={() => setSel(new Set(shown.map(t => t.id)))}>Select all {shown.length} shown</Button></div>}
         {shown.length === 0 ? (
           <div style={{ color: COLORS.textMute, fontSize: 13, marginTop: 10 }}>No transactions to show.</div>
         ) : (
@@ -1481,14 +1537,16 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
             <table className="ledger-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr className="ledger-row-line">
+                  <th style={{ width: 28 }}><input type="checkbox" aria-label="Select this page" checked={pageRows.length > 0 && pageRows.every(t => sel.has(t.id))} onChange={e => setSel(prev => { const n = new Set(prev); pageRows.forEach(t => e.target.checked ? n.add(t.id) : n.delete(t.id)); return n; })} /></th>
                   {["Date", "Category", "Method", "Description", "Allocated to", "Amount", ""].map(h => (
                     <th key={h} style={{ textAlign: h === "Amount" ? "right" : "left", padding: "6px", color: COLORS.textMute, fontWeight: 600, fontSize: 12, textTransform: "uppercase", letterSpacing: 0.4 }}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {shown.map(t => (
+                {pageRows.map(t => (
                   <tr key={t.id} className="ledger-row-line">
+                    <td style={{ padding: "8px 6px" }}><input type="checkbox" aria-label="Select row" checked={sel.has(t.id)} onChange={() => toggle(t.id)} /></td>
                     <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }} className="ledger-mono">{t.date}</td>
                     <td style={{ padding: "8px 6px" }}>{t.category}</td>
                     <td style={{ padding: "8px 6px", textTransform: "capitalize", color: COLORS.textMute }}>{t.method}</td>
@@ -1516,6 +1574,10 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
                 ))}
               </tbody>
             </table>
+            {pages > 1 && <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, color: COLORS.textMain }}>
+              <Button variant="secondary" onClick={() => setPage(p => Math.max(0, p - 1))}>Previous</Button>
+              <span>Page {page + 1} of {pages}</span>
+              <Button variant="secondary" onClick={() => setPage(p => Math.min(pages - 1, p + 1))}>Next</Button></div>}
           </div>
         )}
       </Card>

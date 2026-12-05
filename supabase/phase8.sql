@@ -54,6 +54,9 @@ alter table bank_inbox add column if not exists alloc_id text;
 alter table bank_inbox add column if not exists alloc_label text;
 alter table category_rules add column if not exists alloc_type text;   -- only 'overhead' (or empty = ask me)
 
+alter table company_settings add column if not exists opening_balance numeric not null default 0;
+alter table company_settings add column if not exists opening_date date;
+
 alter table bank_ingest enable row level security;
 alter table category_rules enable row level security;
 alter table custom_categories enable row level security;

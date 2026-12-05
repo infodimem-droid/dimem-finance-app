@@ -204,3 +204,8 @@ PHASE 2h (addition) – EXPENSES MUST BE ALLOCATED TO A JOB
 - Old/CSV-imported expenses show "Not allocated"; click the entry in the Transactions list to allocate it. Filter: "Expenses not allocated to a job". The Dashboard "Needs attention" panel counts them.
 - Payroll postings count as General overhead. Category rules may carry the allocation "General overhead" (e.g. rent), which allows safe auto-posting.
 - Same SQL file: supabase/phase8.sql (adds the allocation columns).
+
+PHASE 2h (addition) – IMPORTING THE OLD BANK TRANSACTIONS (Mar–Nov 2026)
+1. Transactions tab > Import from CSV > choose DiMEM_Bank_Transactions_Mar-Nov_2026.csv > check the preview > Import. Rows already in the app are skipped; new categories are added to the category lists automatically. Do it once only.
+2. Bank balance card (top of Transactions): type the opening balance (closing balance of February) and start date 2026-03-01 > Save. OR, right after the import, type your real bank balance after the last imported transaction (14 Nov) and press "Match it". The Dashboard bank balance uses the same figure.
+3. Tidy up: search (e.g. "Sasol"), tick the rows (or "Select all … shown"), then set the category and/or allocate them to a job in one step. Use the month and type filters and the "Expenses not allocated to a job" filter. The list shows 100 rows per page.

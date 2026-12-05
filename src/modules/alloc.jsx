@@ -96,3 +96,33 @@ export function AllocBadge({ tx }) {
   if (tx.alloc_type) return <span style={{ color: COLORS.textMain }}>{tx.alloc_label || TYPE_LABEL[tx.alloc_type]}</span>;
   return <span style={{ color: tx.type === "expense" ? COLORS.rust : COLORS.textMute, fontWeight: 600 }}>{tx.type === "expense" ? "Not allocated" : "—"}</span>;
 }
+
+// Gives many transactions the same job at once (used for the bulk "Apply allocation" on the Transactions list).
+export async function bulkAllocate(txs, alloc, ctx, email) {
+  const ids = txs.map(t => t.id);
+  for (let i = 0; i < ids.length; i += 150) {
+    const chunk = ids.slice(i, i + 150);
+    const { error } = await supabase.from("transactions").update(allocCols(alloc)).in("id", chunk);
+    if (error) return { error };
+    await supabase.from("job_costs").delete().in("source_tx", chunk.map(String));
+  }
+  if (alloc && JOB_TYPES.includes(alloc.type)) {
+    const inh = resolveAlloc(alloc.type, alloc.id, ctx);
+    const rows = inh ? txs.filter(t => t.type === "expense").map(t => ({ link_type: alloc.type, project_id: inh.project_id || null, quote_id: inh.quote_id || null, invoice_id: inh.invoice_id || null, job_card_id: inh.job_card_id || null,
+      client_name: inh.client_name, project_name: inh.project_name, quote_ref: inh.quote_ref, invoice_ref: inh.invoice_ref, job_ref: inh.job_ref, project_status: inh.project_status,
+      category: costCategory(t.category), description: "Bank: " + (t.description || t.category || ""), supplier: t.description || "", qty: 1, unit_cost: Number(t.amount) || 0, amount: Number(t.amount) || 0,
+      cost_date: t.date || todayISO(), created_by: email || "", source_tx: String(t.id) })) : [];
+    for (let i = 0; i < rows.length; i += 200) { const { error } = await supabase.from("job_costs").insert(rows.slice(i, i + 200)); if (error) return { error }; }
+  }
+  return {};
+}
+export async function bulkCategory(txs, category) {
+  const ids = txs.map(t => t.id);
+  for (let i = 0; i < ids.length; i += 150) {
+    const chunk = ids.slice(i, i + 150);
+    const { error } = await supabase.from("transactions").update({ category }).in("id", chunk);
+    if (error) return { error };
+    await supabase.from("job_costs").update({ category: costCategory(category) }).in("source_tx", chunk.map(String));
+  }
+  return {};
+}
