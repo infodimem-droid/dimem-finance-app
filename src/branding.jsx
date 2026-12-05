@@ -49,7 +49,7 @@ function ImagePicker({ label, hint, value, onChange, maxW, type, previewStyle })
       </div>
       {hint && <div style={{ fontSize: 11, color: COLORS.textMute, marginBottom: 8 }}>{hint}</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <label className="ledger-btn" style={{ background: COLORS.brass, color: COLORS.field, borderRadius: 999, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+        <label className="ledger-btn" style={{ background: COLORS.brass, color: COLORS.onAccent, borderRadius: 999, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
           {value ? "Replace" : "Upload"}<input type="file" accept="image/*" onChange={pick} style={{ display: "none" }} />
         </label>
         {value && <Button variant="danger" onClick={() => onChange("")}>Remove</Button>}

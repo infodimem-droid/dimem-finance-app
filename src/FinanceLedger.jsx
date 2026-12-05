@@ -9,11 +9,14 @@ import SteelModule, { SteelQuoteDoc, SteelBreakdownDoc } from './modules/steel.j
 import ContractorsModule from './modules/contractors.jsx';
 import StockModule, { StockListDoc } from './modules/stock.jsx';
 import AssetsModule from './modules/assets.jsx';
-import JobsModule, { JobCardDoc } from './modules/jobs.jsx';
+import JobsModule, { JobCardDoc, createJobCardForInvoice } from './modules/jobs.jsx';
 import DocumentsModule from './modules/documents.jsx';
 import UsersModule from './modules/users.jsx';
 import MyWorkModule from './modules/mywork.jsx';
 import AlertsPanel from './modules/alerts.jsx';
+import JobCostingModule, { ProjectReportDoc } from './modules/jobcosting.jsx';
+import EmailTab, { EmailDialog, DEFAULT_TEMPLATES, elementToPdf } from './modules/email.jsx';
+import ProjectBoard from './modules/projectboard.jsx';
 import ProjectsModule from './modules/projects.jsx';
 import HRModule, { PayslipDoc, PayrollSummaryDoc, TimesheetDoc } from './modules/hr.jsx';
 import { BrandingContext, useBranding, BrandingTab, cacheLogo, cachedLogo } from './branding.jsx';
@@ -67,6 +70,10 @@ const [authChecked, setAuthChecked] = useState(false);
   const [userRole, setUserRole] = useState(null);
   const [userEmail, setUserEmail] = useState(null);
   const [userId, setUserId] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [templates, setTemplates] = useState({});
+  const [emailTarget, setEmailTarget] = useState(null);
+  const [pdfTarget, setPdfTarget] = useState(null);
   const [companySettingsId, setCompanySettingsId] = useState(null);
   const [vatRegistered, setVatRegistered] = useState(false);
   const [vatRate, setVatRate] = useState(15);
@@ -81,6 +88,7 @@ const [authChecked, setAuthChecked] = useState(false);
         fetchUserRole(session.user.id);
         fetchClients();
         fetchProjects();
+        fetchTemplates();
         fetchBranding();
         fetchTransactions();
         fetchQuotes();
@@ -97,6 +105,7 @@ const [authChecked, setAuthChecked] = useState(false);
         fetchUserRole(session.user.id);
         fetchClients();
         fetchProjects();
+        fetchTemplates();
         fetchBranding();
         fetchTransactions();
         fetchQuotes();
@@ -146,6 +155,22 @@ const [authChecked, setAuthChecked] = useState(false);
     setSaveError(null); await fetchBranding();
   }
 
+  async function fetchTemplates() {
+    const { data } = await supabase.from('email_templates').select('*');
+    const m = {}; (data || []).forEach(t => { m[t.kind] = { subject: t.subject, body: t.body }; }); setTemplates(m);
+  }
+  // Prepare the "Send document" dialog: finds the client's e-mail address automatically.
+  function openEmail(t) {
+    const c = clients.find(x => x.name === t.clientName);
+    setEmailTarget({ ...t, clientEmail: t.clientEmail || (c && c.email) || "" });
+  }
+  // Renders a document off-screen (always in the light theme) and returns it as a PDF file.
+  async function makePdf(target) {
+    setPdfTarget(target);
+    await new Promise(r => setTimeout(r, 450));
+    const el = document.getElementById("pdf-area");
+    try { return await elementToPdf(el); } finally { setPdfTarget(null); }
+  }
   async function fetchProjects() {
     const { data, error } = await supabase.from('projects').select('*').order('created_at', { ascending: false });
     if (!error && data) setProjects(data);
@@ -165,6 +190,8 @@ const [authChecked, setAuthChecked] = useState(false);
         client: q.client_name,
         clientInfo: q.client_info,
         project: q.project,
+        projectId: q.project_id || null,
+        estimateId: q.estimate_id || null,
         issueDate: q.issue_date,
         validUntil: q.valid_until,
         status: q.status,
@@ -200,6 +227,8 @@ const [authChecked, setAuthChecked] = useState(false);
         client: i.client_name,
         clientInfo: i.client_info,
         project: i.project,
+        projectId: i.project_id || null,
+        quoteRef: i.quote_ref || "",
         issueDate: i.issue_date,
         dueDate: i.due_date,
         paidDate: i.paid_date,
@@ -318,12 +347,16 @@ const [authChecked, setAuthChecked] = useState(false);
   }
   async function addInvoice(inv) {
     const reference = generateReference("INV", invoices);
-    const cleaned = { reference, client_name: inv.client, client_info: inv.clientInfo, project: inv.project, issue_date: inv.issueDate, due_date: inv.dueDate, status: inv.status, items: inv.items, layout: inv.layout || "detailed", amount: inv.amount };
-    const { error } = await supabase.from('invoices').insert(cleaned);
-    if (!error) fetchInvoices();
+    const cleaned = { reference, client_name: inv.client, client_info: inv.clientInfo, project: inv.project, issue_date: inv.issueDate, due_date: inv.dueDate, status: inv.status, items: inv.items, layout: inv.layout || "detailed", amount: inv.amount, project_id: inv.projectId || null, quote_ref: inv.quoteRef || "" };
+    const { data: saved, error } = await supabase.from('invoices').insert(cleaned).select().single();
+    if (!error) {
+      fetchInvoices();
+      // every invoice gets its own job card, linked to the invoice (and to the quotation it came from)
+      try { const jc = await createJobCardForInvoice({ ...inv, reference }, saved && saved.id, quotes); if (jc) setNotice(`Invoice ${reference} created – job card ${jc} was created automatically (see Job Cards).`); } catch (e) { /* role may not be allowed to create job cards */ }
+    }
   }
   async function updateInvoice(id, data) {
-    const cleaned = { client_name: data.client, client_info: data.clientInfo, project: data.project, issue_date: data.issueDate, due_date: data.dueDate, status: data.status, items: data.items, layout: data.layout || "detailed", amount: data.amount };
+    const cleaned = { client_name: data.client, client_info: data.clientInfo, project: data.project, issue_date: data.issueDate, due_date: data.dueDate, status: data.status, items: data.items, layout: data.layout || "detailed", amount: data.amount, project_id: data.projectId || null };
     const { error } = await supabase.from('invoices').update(cleaned).eq('id', id);
     if (!error) fetchInvoices();
   }
@@ -342,7 +375,7 @@ const [authChecked, setAuthChecked] = useState(false);
   }
   async function addQuote(q) {
     const reference = generateReference("SQ", quotes);
-    const cleaned = { reference, client_name: q.client, client_info: q.clientInfo, project: q.project, issue_date: q.issueDate, valid_until: q.validUntil, status: q.status, items: q.items, layout: q.layout || "detailed", amount: q.amount };
+    const cleaned = { reference, client_name: q.client, client_info: q.clientInfo, project: q.project, issue_date: q.issueDate, valid_until: q.validUntil, status: q.status, items: q.items, layout: q.layout || "detailed", amount: q.amount, project_id: q.projectId || null };
     const { error } = await supabase.from('quotes').insert(cleaned);
     if (!error) fetchQuotes();
   }
@@ -352,13 +385,13 @@ const [authChecked, setAuthChecked] = useState(false);
     const valid = new Date(); valid.setDate(valid.getDate() + (Number(q.validDays) || 30));
     const existing = clients.find(c => c.name === q.client);
     const clientInfo = existing ? { name: existing.name, reg: existing.reg, vat: existing.vat, address: existing.address, contact: existing.contact, phone: existing.phone, email: existing.email } : { name: q.client, address: q.clientAddress || "" };
-    const { error } = await supabase.from('quotes').insert({ reference, client_name: q.client, client_info: clientInfo, project: q.project, issue_date: today, valid_until: valid.toISOString().slice(0, 10), status: "draft", items: q.items.map(it => ({ id: uid(), ...it })), layout: "sections", amount: q.amount });
+    const { error } = await supabase.from('quotes').insert({ reference, client_name: q.client, client_info: clientInfo, project: q.project, issue_date: today, valid_until: valid.toISOString().slice(0, 10), status: "draft", items: q.items.map(it => ({ id: uid(), ...it })), layout: "sections", amount: q.amount, estimate_id: q.estimateId || null, project_id: q.projectId || null });
     if (error) return null;
     fetchQuotes();
     return reference;
   }
   async function updateQuote(id, data) {
-    const cleaned = { client_name: data.client, client_info: data.clientInfo, project: data.project, issue_date: data.issueDate, valid_until: data.validUntil, status: data.status, items: data.items, layout: data.layout || "detailed", amount: data.amount };
+    const cleaned = { client_name: data.client, client_info: data.clientInfo, project: data.project, issue_date: data.issueDate, valid_until: data.validUntil, status: data.status, items: data.items, layout: data.layout || "detailed", amount: data.amount, project_id: data.projectId || null };
     const { error } = await supabase.from('quotes').update(cleaned).eq('id', id);
     if (!error) fetchQuotes();
   }
@@ -376,6 +409,8 @@ const [authChecked, setAuthChecked] = useState(false);
       client: quote.client,
       clientInfo: quote.clientInfo,
       project: quote.project,
+      projectId: quote.projectId || null,
+      quoteRef: quote.reference || "",
       issueDate: todayISO(),
       dueDate: todayISO(),
       items: (quote.items || []).map(it => ({ ...it, id: uid() })),
@@ -383,13 +418,15 @@ const [authChecked, setAuthChecked] = useState(false);
       amount: quote.amount,
       status: "unpaid",
     });
-    window.alert("A new invoice was created from this quote. Open the Invoices tab to edit it.");
+    window.alert("A new invoice was created from this quote, with its job card. Open the Invoices tab to edit it, or Job Cards to see the job.");
   }
   function convertQuoteToInvoice(quote) {
     addInvoice({
       client: quote.client,
       clientInfo: quote.clientInfo,
       project: quote.project,
+      projectId: quote.projectId || null,
+      quoteRef: quote.reference || "",
       issueDate: todayISO(),
       dueDate: todayISO(),
       items: quote.items,
@@ -464,7 +501,9 @@ const [authChecked, setAuthChecked] = useState(false);
     { id: "stock", label: "Stock" },
     { id: "assets", label: "Assets" },
     { id: "jobs", label: "Job Cards" },
+    { id: "jobcosting", label: "Job Costing" },
     { id: "documents", label: "Documents" },
+    { id: "email", label: "Email" },
     { id: "mywork", label: "My Work" },
     { id: "hr", label: "HR & Payroll" },
     { id: "branding", label: "Branding" },
@@ -510,6 +549,7 @@ if (!authChecked) return null;
         @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
       `}</style>
 
+      {notice && <div style={{ background: COLORS.greenSoft, color: COLORS.textMain, borderBottom: `1px solid ${COLORS.green}`, padding: "8px 20px", fontSize: 13, display: "flex", justifyContent: "space-between" }}><span>{notice}</span><button onClick={() => setNotice(null)} style={{ border: "none", background: "none", cursor: "pointer", color: COLORS.ink }}>✕</button></div>}
       <Header saveError={saveError} userEmail={userEmail} userRole={userRole} onLogout={handleLogout} />
       <TabNav tabs={visibleTabs} tab={tab} setTab={setTab} />
 
@@ -517,7 +557,7 @@ if (!authChecked) return null;
         {!loaded ? null : !visibleTabs.some(t => t.id === tab) ? (
           <Card>You do not have access to this section.</Card>
         ) : tab === "dashboard" ? (
-          <Dashboard quotes={quotes} allowedTabs={allowedTabs} setTab={setTab} canSee={id => allowedTabs.includes(id)} transactions={transactions} invoices={invoices} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} onUpdateSettings={updateCompanySettings} />
+          <Dashboard projects={projects} quotes={quotes} allowedTabs={allowedTabs} setTab={setTab} canSee={id => allowedTabs.includes(id)} transactions={transactions} invoices={invoices} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} onUpdateSettings={updateCompanySettings} />
         ) : tab === "transactions" ? (
           <TransactionsTab
             transactions={transactions}
@@ -532,23 +572,27 @@ if (!authChecked) return null;
             setImportError={setImportError}
           />
                 ) : tab === "quotes" ? (
-          <QuotesTab quotes={quotes} addQuote={addQuote} updateQuote={updateQuote} updateQuoteStatus={updateQuoteStatus} deleteQuote={deleteQuote} convertQuoteToInvoice={convertQuoteToInvoice} copyQuoteToInvoice={copyQuoteToInvoice} onPrint={setPrintTarget} clients={clients} addClient={addClient} />
+          <QuotesTab projects={projects} onSend={openEmail} quotes={quotes} addQuote={addQuote} updateQuote={updateQuote} updateQuoteStatus={updateQuoteStatus} deleteQuote={deleteQuote} convertQuoteToInvoice={convertQuoteToInvoice} copyQuoteToInvoice={copyQuoteToInvoice} onPrint={setPrintTarget} clients={clients} addClient={addClient} />
         ) : tab === "invoices" ? (
-          <InvoicesTab invoices={invoices} addInvoice={addInvoice} updateInvoice={updateInvoice} updateInvoiceStatus={updateInvoiceStatus} updatePaidDate={updatePaidDate} deleteInvoice={deleteInvoice} onPrint={setPrintTarget} clients={clients} addClient={addClient} />
+          <InvoicesTab projects={projects} onSend={openEmail} invoices={invoices} addInvoice={addInvoice} updateInvoice={updateInvoice} updateInvoiceStatus={updateInvoiceStatus} updatePaidDate={updatePaidDate} deleteInvoice={deleteInvoice} onPrint={setPrintTarget} clients={clients} addClient={addClient} />
         ) : tab === "statements" ? (
-          <StatementsTab invoices={invoices} clients={clients} onPrint={setPrintTarget} />
+          <StatementsTab onSend={openEmail} invoices={invoices} clients={clients} onPrint={setPrintTarget} />
         ) : tab === "clients" ? (
           <ClientsTab clients={clients} addClient={addClient} updateClient={updateClient} deleteClient={deleteClient} />
         ) : tab === "projects" ? (
           <ProjectsModule projects={projects} reload={fetchProjects} canEdit={canEditModule(userRole, "projects")} />
         ) : tab === "steel" ? (
-          <SteelModule vatRegistered={vatRegistered} vatRate={vatRate} onPrint={setPrintTarget} onCreateQuote={createQuoteFromEstimate} projects={projects} canEdit={canEditModule(userRole, "steel")} />
+          <SteelModule clients={clients} reloadProjects={fetchProjects} vatRegistered={vatRegistered} vatRate={vatRate} onPrint={setPrintTarget} onCreateQuote={createQuoteFromEstimate} projects={projects} canEdit={canEditModule(userRole, "steel")} />
         ) : tab === "hr" ? (
           <HRModule canEdit={canEditModule(userRole, "hr")} addTransaction={addTransaction} onPrint={setPrintTarget} />
         ) : tab === "branding" ? (
           <BrandingTab key={branding.id || "default"} branding={branding} onSave={saveBranding} canEdit={canEditModule(userRole, "branding")} />
+        ) : tab === "jobcosting" ? (
+          <JobCostingModule projects={projects} quotes={quotes} invoices={invoices} canEdit={canEditModule(userRole, "jobcosting")} onPrint={setPrintTarget} onSend={openEmail} userEmail={userEmail} />
+        ) : tab === "email" ? (
+          <EmailTab templates={templates} reloadTemplates={fetchTemplates} canEdit={canEditModule(userRole, "email")} />
         ) : tab === "jobs" ? (
-          <JobsModule projects={projects} canEdit={canEditModule(userRole, "jobs")} canUseStock={canEditModule(userRole, "jobs") && ["admin", "finance_manager", "workshop_supervisor", "project_manager"].includes(normaliseRole(userRole))} onPrint={setPrintTarget} />
+          <JobsModule quotes={quotes} invoices={invoices} onSend={openEmail} projects={projects} canEdit={canEditModule(userRole, "jobs")} canUseStock={canEditModule(userRole, "jobs") && ["admin", "finance_manager", "workshop_supervisor", "project_manager"].includes(normaliseRole(userRole))} onPrint={setPrintTarget} />
         ) : tab === "documents" ? (
           <DocumentsModule projects={projects} userEmail={userEmail} canEdit={canEditModule(userRole, "documents")} />
         ) : tab === "users" ? (
@@ -566,7 +610,9 @@ if (!authChecked) return null;
         )}
       </div>
 
-<div className="print-only" id="print-area">
+{emailTarget && <EmailDialog target={emailTarget} templates={{ ...DEFAULT_TEMPLATES, ...templates }} userEmail={userEmail} makePdf={makePdf} onClose={() => setEmailTarget(null)} />}
+      <div id="pdf-area" style={{ position: "fixed", left: -10000, top: 0, width: 800, background: "#fff" }}>{pdfTarget && <PrintDocument target={pdfTarget} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} />}</div>
+      <div className="print-only" id="print-area">
         <PrintDocument target={printTarget} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} />
       </div>
     </div>
@@ -668,6 +714,7 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
       {target.type === "quote" && <QuoteDoc {...target.payload} vatRegistered={vatRegistered} vatRate={vatRate} />}
       {target.type === "clientStatement" && <ClientStatementDoc {...target.payload} />}
       {target.type === "payslip" && <PayslipDoc {...target.payload} />}
+      {target.type === "projectReport" && <ProjectReportDoc {...target.payload} />}
       {target.type === "jobCard" && <JobCardDoc {...target.payload} />}
       {target.type === "stockList" && <StockListDoc {...target.payload} />}
       {target.type === "timesheet" && <TimesheetDoc {...target.payload} />}
@@ -841,7 +888,7 @@ function InvoiceDoc({ invoice, vatRegistered, vatRate }) {
           <div style={{ fontSize: 11 }}><span style={{ color: COLORS.textMute }}>Issued: </span><span className="ledger-mono">{invoice.issueDate}</span></div>
           {invoice.project && <div style={{ fontSize: 12, fontWeight: 700, marginTop: 3 }}>{invoice.project}</div>}
           <div style={{ fontSize: 11, marginTop: 3 }}><span style={{ color: COLORS.textMute }}>Due: </span><span className="ledger-mono">{invoice.dueDate}</span></div>
-          <div style={{ fontSize: 11, marginTop: 4, fontWeight: 700, color: invoice.status === "paid" ? COLORS.green : isOverdue ? COLORS.rust : COLORS.brass, textTransform: "uppercase" }}>
+          <div style={{ fontSize: 11, marginTop: 4, fontWeight: 700, color: invoice.status === "paid" ? COLORS.green : isOverdue ? COLORS.rust : COLORS.warn, textTransform: "uppercase" }}>
             {invoice.status === "paid" ? "Paid" : isOverdue ? "Overdue" : "Unpaid"}
           </div>
         </div>
@@ -1170,7 +1217,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
   );
 }
 // ---------- Dashboard ----------
-function Dashboard({ quotes, allowedTabs, transactions, invoices, vatRegistered, vatRate, vatNumber, onUpdateSettings, setTab, canSee }) {
+function Dashboard({ projects, quotes, allowedTabs, transactions, invoices, vatRegistered, vatRate, vatNumber, onUpdateSettings, setTab, canSee }) {
   const B = useBranding();
   const [vatForm, setVatForm] = useState({ vatRegistered, vatRate, vatNumber });
   const now = new Date();
@@ -1216,6 +1263,7 @@ function Dashboard({ quotes, allowedTabs, transactions, invoices, vatRegistered,
         </div>
         {setTab && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>{quick.map(([t, l], i) => <Button key={t} variant={i === 1 ? "primary" : "secondary"} onClick={() => setTab(t)}>+ {l}</Button>)}</div>}
       </div>
+      <ProjectBoard projects={projects} quotes={quotes} invoices={invoices} allowed={allowedTabs || []} setTab={setTab} />
       <AlertsPanel invoices={invoices} quotes={quotes} allowed={allowedTabs || []} setTab={setTab} />
       <Card>
         <SectionTitle>Company settings</SectionTitle>
@@ -1226,7 +1274,7 @@ function Dashboard({ quotes, allowedTabs, transactions, invoices, vatRegistered,
           </label>
           <input type="number" step="0.01" value={vatForm.vatRate} onChange={e => setVatForm({ ...vatForm, vatRate: e.target.value })} style={{ ...inputStyle, width: 90 }} placeholder="VAT %" />
           <input type="text" value={vatForm.vatNumber} onChange={e => setVatForm({ ...vatForm, vatNumber: e.target.value })} style={{ ...inputStyle, width: 200 }} placeholder="VAT number" />
-          <button onClick={() => onUpdateSettings({ vat_registered: vatForm.vatRegistered, vat_rate: Number(vatForm.vatRate) || 0, vat_number: vatForm.vatNumber })} style={{ padding: "8px 16px", background: COLORS.brass, color: "#fff", border: "none", borderRadius: 4, cursor: "pointer" }}>Save</button>
+          <button onClick={() => onUpdateSettings({ vat_registered: vatForm.vatRegistered, vat_rate: Number(vatForm.vatRate) || 0, vat_number: vatForm.vatNumber })} style={{ padding: "8px 16px", background: COLORS.brass, color: COLORS.onAccent, border: "none", borderRadius: 4, cursor: "pointer" }}>Save</button>
         </div>
       </Card>
 
@@ -1435,7 +1483,7 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
 
 
 // ---------- Invoices Tab ----------
-function InvoicesTab({ invoices, addInvoice, updateInvoice, updateInvoiceStatus, updatePaidDate, deleteInvoice, onPrint, clients, addClient }) {
+function InvoicesTab({ projects, onSend, invoices, addInvoice, updateInvoice, updateInvoiceStatus, updatePaidDate, deleteInvoice, onPrint, clients, addClient }) {
   const [form, setForm] = useState({ client: "", project: "", issueDate: todayISO(), dueDate: todayISO(), status: "unpaid" });
   const [items, setItems] = useState([{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
     const [editingId, setEditingId] = useState(null);
@@ -1444,7 +1492,7 @@ function InvoicesTab({ invoices, addInvoice, updateInvoice, updateInvoiceStatus,
 
   function startEdit(inv) {
     setEditingId(inv.id);
-    setForm({ client: inv.client, project: inv.project || "", issueDate: inv.issueDate, dueDate: inv.dueDate, status: inv.status, layout: inv.layout || "detailed" });
+    setForm({ client: inv.client, projectId: inv.projectId || null, project: inv.project || "", issueDate: inv.issueDate, dueDate: inv.dueDate, status: inv.status, layout: inv.layout || "detailed" });
     setItems(inv.items && inv.items.length > 0 ? inv.items : [{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
     const known = clients.find(c => c.name === inv.client);
     if (known) {
@@ -1541,6 +1589,7 @@ function InvoicesTab({ invoices, addInvoice, updateInvoice, updateInvoiceStatus,
             <div style={{ flex: "1 1 180px", minWidth: 150 }}>
               <Label>Project / Reference</Label>
               <input className="ledger-input" type="text" value={form.project} onChange={e => setForm({ ...form, project: e.target.value })} style={inputStyle} />
+              <select value={form.projectId || ""} onChange={e => { const p = (projects || []).find(x => x.id === e.target.value); setForm({ ...form, projectId: e.target.value || null, project: p && !form.project ? p.name : form.project }); }} style={{ ...inputStyle, marginTop: 6 }} title="Link to a project so costs and profit are tracked"><option value="">Project (optional – links costs &amp; profit)</option>{(projects || []).map(p => <option key={p.id} value={p.id}>{p.code ? p.code + " – " : ""}{p.name}</option>)}</select>
             </div>
             <div style={{ width: 150 }}>
               <Label>Issue date</Label>
@@ -1595,8 +1644,8 @@ function InvoicesTab({ invoices, addInvoice, updateInvoice, updateInvoiceStatus,
                       <td style={{ padding: "8px 6px" }}>
                         <span style={{
                           fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 10, textTransform: "uppercase", letterSpacing: 0.3,
-                          background: i.status === "paid" ? COLORS.greenSoft : isOverdue ? COLORS.rustSoft : "#EFE3CB",
-                          color: i.status === "paid" ? COLORS.green : isOverdue ? COLORS.rust : COLORS.brass,
+                          background: i.status === "paid" ? COLORS.greenSoft : isOverdue ? COLORS.rustSoft : COLORS.warnSoft,
+                          color: i.status === "paid" ? COLORS.green : isOverdue ? COLORS.rust : COLORS.warn,
                         }}>
                           {i.status === "paid" ? "Paid" : isOverdue ? "Overdue" : "Unpaid"}
                         </span>
@@ -1612,6 +1661,7 @@ function InvoicesTab({ invoices, addInvoice, updateInvoice, updateInvoiceStatus,
                       </td>
                       <td style={{ padding: "8px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
                         <button onClick={() => onPrint({ type: "invoice", payload: { invoice: i } })} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Print</button>
+                        <button onClick={() => onSend({ kind: "invoice", ref: i.reference, clientName: i.client, clientEmail: i.clientInfo && i.clientInfo.email, project: i.project, printTarget: { type: "invoice", payload: { invoice: i } }, filename: `Invoice ${i.reference || ""}` })} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Send</button>
                         <button onClick={() => startEdit(i)} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Edit</button>
                         <button onClick={() => startCopy(i)} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Copy</button>
                         {i.status !== "paid" && (
@@ -1631,7 +1681,7 @@ function InvoicesTab({ invoices, addInvoice, updateInvoice, updateInvoiceStatus,
   );
 }
 // ---------- Statements Tab ----------
-function StatementsTab({ clients, invoices, onPrint }) {
+function StatementsTab({ onSend, clients, invoices, onPrint }) {
   const [clientName, setClientName] = useState("");
   const [mode, setMode] = useState("monthly");
   const years = useMemo(() => {
@@ -1700,6 +1750,7 @@ function StatementsTab({ clients, invoices, onPrint }) {
               </select>
             </div>
           )}
+          <Button variant="secondary" onClick={() => onSend({ kind: "statement", ref: "", clientName: clientName, project: "", printTarget: { type: "clientStatement", payload: { client: clientName, mode, year, month, rows, opening, closing } }, filename: `Statement ${clientName}` })}>Send</Button>
           <Button
             variant="secondary"
             onClick={() => onPrint({ type: "clientStatement", payload: { client: clientName, mode, year, month, rows, opening, closing } })}
@@ -1852,7 +1903,7 @@ function ClientsTab({ clients, addClient, updateClient, deleteClient }) {
   );
 }
 // ---------- Quotes Tab ----------
-function QuotesTab({ quotes, addQuote, updateQuote, updateQuoteStatus, deleteQuote, convertQuoteToInvoice, copyQuoteToInvoice, onPrint, clients, addClient }) {
+function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuoteStatus, deleteQuote, convertQuoteToInvoice, copyQuoteToInvoice, onPrint, clients, addClient }) {
   const [form, setForm] = useState({ client: "", project: "", issueDate: todayISO(), validUntil: todayISO(), status: "draft" });
   const [items, setItems] = useState([{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
     const [editingId, setEditingId] = useState(null);
@@ -1861,7 +1912,7 @@ function QuotesTab({ quotes, addQuote, updateQuote, updateQuoteStatus, deleteQuo
 
   function startEdit(q) {
     setEditingId(q.id);
-    setForm({ client: q.client, project: q.project || "", issueDate: q.issueDate, validUntil: q.validUntil, status: q.status, layout: q.layout || "detailed" });
+    setForm({ client: q.client, projectId: q.projectId || null, project: q.project || "", issueDate: q.issueDate, validUntil: q.validUntil, status: q.status, layout: q.layout || "detailed" });
     setItems(q.items && q.items.length > 0 ? q.items : [{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
     const known = clients.find(c => c.name === q.client);
     if (known) {
@@ -1918,8 +1969,8 @@ function QuotesTab({ quotes, addQuote, updateQuote, updateQuoteStatus, deleteQuo
   const totalConverted = quotes.filter(q => q.status === "converted").reduce((s, q) => s + Number(q.amount), 0);
 
   const statusColors = {
-    draft: { bg: "#EFE3CB", fg: COLORS.brass },
-    sent: { bg: "#EFE3CB", fg: COLORS.brass },
+    draft: { bg: COLORS.warnSoft, fg: COLORS.warn },
+    sent: { bg: COLORS.warnSoft, fg: COLORS.warn },
     accepted: { bg: COLORS.greenSoft, fg: COLORS.green },
     declined: { bg: COLORS.rustSoft, fg: COLORS.rust },
     converted: { bg: COLORS.greenSoft, fg: COLORS.green },
@@ -1967,6 +2018,7 @@ function QuotesTab({ quotes, addQuote, updateQuote, updateQuoteStatus, deleteQuo
             <div style={{ flex: "1 1 180px", minWidth: 150 }}>
               <Label>Project / Reference</Label>
               <input className="ledger-input" type="text" value={form.project} onChange={e => setForm({ ...form, project: e.target.value })} style={inputStyle} />
+              <select value={form.projectId || ""} onChange={e => { const p = (projects || []).find(x => x.id === e.target.value); setForm({ ...form, projectId: e.target.value || null, project: p && !form.project ? p.name : form.project }); }} style={{ ...inputStyle, marginTop: 6 }} title="Link to a project so costs and profit are tracked"><option value="">Project (optional – links costs &amp; profit)</option>{(projects || []).map(p => <option key={p.id} value={p.id}>{p.code ? p.code + " – " : ""}{p.name}</option>)}</select>
             </div>
             <div style={{ width: 150 }}>
               <Label>Issue date</Label>
@@ -2037,6 +2089,7 @@ function QuotesTab({ quotes, addQuote, updateQuote, updateQuoteStatus, deleteQuo
                       </td>
                       <td style={{ padding: "8px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
                         <button onClick={() => onPrint({ type: "quote", payload: { quote: q } })} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Print</button>
+                        <button onClick={() => onSend({ kind: "quotation", ref: q.reference, clientName: q.client, clientEmail: q.clientInfo && q.clientInfo.email, project: q.project, printTarget: { type: "quote", payload: { quote: q } }, filename: `Quotation ${q.reference || ""}` })} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Send</button>
                         <button onClick={() => startEdit(q)} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Edit</button>
                         <button onClick={() => startCopy(q)} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Copy</button>
                         <button onClick={() => copyQuoteToInvoice(q)} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Copy to invoice</button>

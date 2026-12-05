@@ -144,7 +144,7 @@ export default function ContractorsModule({ projects, addTransaction, canEdit = 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {tabs.map(([k, l]) => <button key={k} onClick={() => setView(k)} className="ledger-btn" style={{ border: `1px solid ${view === k ? COLORS.brass : COLORS.line}`, background: view === k ? COLORS.brass : "transparent", color: view === k ? "#fff" : COLORS.ink, borderRadius: 18, padding: "6px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{l}</button>)}
+        {tabs.map(([k, l]) => <button key={k} onClick={() => setView(k)} className="ledger-btn" style={{ border: `1px solid ${view === k ? COLORS.brass : COLORS.line}`, background: view === k ? COLORS.brass : "transparent", color: view === k ? COLORS.onAccent : COLORS.ink, borderRadius: 18, padding: "6px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{l}</button>)}
       </div>
       {msg && <div style={{ background: COLORS.greenSoft, border: `1px solid ${COLORS.green}`, borderRadius: 6, padding: "8px 12px", fontSize: 13, display: "flex", justifyContent: "space-between" }}><span>{msg}</span><button onClick={() => setMsg(null)} style={{ border: 0, background: "none", cursor: "pointer" }}>✕</button></div>}
 

@@ -159,3 +159,28 @@ USERS (admin only): change anybody's role. New people: create them in Supabase
 MY WORK (role "employee"): the person sees only their own timesheet (can fill
  in their hours) and their own finalised payslips. Their e-mail on their
  login must match the e-mail on their record in HR > Employees.
+
+
+=========================================================
+UPDATE 2g - Theme, projects from estimates, Job Costing, job cards from invoices, Send
+=========================================================
+RUN supabase/phase7.sql FIRST (Supabase > SQL Editor > New query > Run).
+(Phases 1-6 must already have been run, in order.)
+Then: npm install, npm run build, git add -A, git commit -m "Phase 2g", git push, Ctrl+F5.
+
+THEME: new navy-blue dark theme; text contrast raised in dark AND bright themes.
+PROJECTS: created only from an estimate (Steel Costing > Create project from estimate).
+  Client is chosen from the client list (type to search). The project copies the
+  estimate data, links back to it, and shows on the Dashboard "Project board".
+  Quotes and invoices can be linked to a project (new "Project" dropdown).
+EMPLOYEE CATEGORY: Permanent / Temporary-project-based / Casual (HR > Employees).
+JOB CARDS: every invoice (new, copied or converted from a quotation) automatically
+  creates a job card linked to that invoice and its quotation. Button "Create job
+  cards for invoices without one" fills in older invoices.
+JOB COSTING (new tab): record every cost against a Project, Quotation, Invoice or Job
+  card (client/project/numbers are filled in automatically). Project profitability shows
+  Estimated cost, Actual cost, Quoted, Invoiced, Gross profit, Margin.
+EMAIL: "Send" on quotes, invoices, statements, job cards and project reports.
+  It makes the PDF, fills in the client's e-mail (from Clients), subject and message from
+  editable templates (Email tab), then opens Gmail / your e-mail app. Attach the PDF
+  (saved in Downloads) and press Send. The Email tab logs every document prepared.

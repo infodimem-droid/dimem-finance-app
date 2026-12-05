@@ -3,6 +3,7 @@ import { supabase } from "../supabaseClient";
 import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV } from "../ui.jsx";
 import { calcPayslip, DEFAULT_SETTINGS, DEFAULT_PAYE, round2 } from "./payrollCalc.js";
 
+const CATEGORIES = { "Permanent Employee": "Permanent Employee", "Temporary/project-based Employee": "Temporary/project-based Employee", "Casual Employee": "Casual Employee" };
 const PAY_TYPES = { monthly: "Monthly salary", daily: "Daily rate", hourly: "Hourly rate" };
 const UNIT_LABEL = { monthly: "Months", daily: "Days worked", hourly: "Hours worked" };
 const PAYE_MODES = { none: "No PAYE (below tax threshold)", auto: "Calculate PAYE automatically", manual: "Fixed PAYE amount" };
@@ -51,7 +52,7 @@ export default function HRModule({ canEdit, addTransaction, onPrint }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {tabs.map(([k, l]) => <button key={k} onClick={() => { setView(k); setOpenRun(null); }} className="ledger-btn" style={{ border: `1px solid ${view === k ? COLORS.brass : COLORS.line}`, background: view === k ? COLORS.brass : "#fff", color: view === k ? "#fff" : COLORS.ink, borderRadius: 999, padding: "7px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{l}</button>)}
+        {tabs.map(([k, l]) => <button key={k} onClick={() => { setView(k); setOpenRun(null); }} className="ledger-btn" style={{ border: `1px solid ${view === k ? COLORS.brass : COLORS.line}`, background: view === k ? COLORS.brass : COLORS.field, color: view === k ? COLORS.onAccent : COLORS.ink, borderRadius: 999, padding: "7px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{l}</button>)}
       </div>
       {msg && <div style={{ background: COLORS.greenSoft, border: `1px solid ${COLORS.green}`, borderRadius: 10, padding: "8px 12px", fontSize: 13, display: "flex", justifyContent: "space-between" }}><span>{msg}</span><button onClick={() => setMsg(null)} style={{ border: 0, background: "none", cursor: "pointer" }}>✕</button></div>}
       {view === "employees" && <Employees employees={employees} canEdit={canEdit} reload={load} setMsg={setMsg} />}
@@ -69,7 +70,7 @@ export default function HRModule({ canEdit, addTransaction, onPrint }) {
 function Employees({ employees, canEdit, reload, setMsg }) {
   const [e, setE] = useState(null);
   async function save() {
-    const row = { full_name: (e.full_name || "").trim(), code: e.code || "", job_title: e.job_title || "", department: e.department || "", start_date: e.start_date || null, end_date: e.end_date || null, status: e.status, pay_type: e.pay_type, rate: n(e.rate), paye_mode: e.paye_mode, paye_fixed: n(e.paye_fixed), age_group: e.age_group, uif_applies: !!e.uif_applies, phone: e.phone || "", email: e.email || "", bank_details: e.bank_details || "", tax_number: e.tax_number || "", notes: e.notes || "" };
+    const row = { full_name: (e.full_name || "").trim(), code: e.code || "", job_title: e.job_title || "", department: e.department || "", start_date: e.start_date || null, end_date: e.end_date || null, status: e.status, category: e.category || "Permanent Employee", pay_type: e.pay_type, rate: n(e.rate), paye_mode: e.paye_mode, paye_fixed: n(e.paye_fixed), age_group: e.age_group, uif_applies: !!e.uif_applies, phone: e.phone || "", email: e.email || "", bank_details: e.bank_details || "", tax_number: e.tax_number || "", notes: e.notes || "" };
     if (!row.full_name) { setMsg("Enter the employee's name."); return; }
     const { error } = e.id ? await supabase.from("employees").update(row).eq("id", e.id) : await supabase.from("employees").insert(row);
     if (error) { setMsg("Save failed: " + error.message); return; }
@@ -97,7 +98,7 @@ function Employees({ employees, canEdit, reload, setMsg }) {
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <F label="Full name" f="full_name" w={240} /><F label="Employee no." f="code" w={110} /><F label="Job title" f="job_title" /><F label="Department" f="department" />
             <F label="Start date" f="start_date" type="date" w={150} /><F label="End date" f="end_date" type="date" w={150} />
-            <S label="Status" f="status" opts={{ Active: "Active", Inactive: "Inactive" }} w={130} />
+            <S label="Employee category" f="category" opts={CATEGORIES} w={250} /><S label="Status" f="status" opts={{ Active: "Active", Inactive: "Inactive" }} w={130} />
             <S label="Paid by" f="pay_type" opts={PAY_TYPES} /><F label={e.pay_type === "monthly" ? "Monthly salary (R)" : e.pay_type === "daily" ? "Daily rate (R)" : "Hourly rate (R)"} f="rate" w={150} />
             <S label="PAYE tax" f="paye_mode" opts={PAYE_MODES} w={260} />
             {e.paye_mode === "manual" && <F label="Fixed PAYE per month (R)" f="paye_fixed" w={150} />}
@@ -109,13 +110,13 @@ function Employees({ employees, canEdit, reload, setMsg }) {
         </Card>
       )}
       <Card>
-        <SectionTitle right={canEdit && <Button onClick={() => setE({ full_name: "", code: "", job_title: "", department: "", start_date: todayISO(), end_date: "", status: "Active", pay_type: "monthly", rate: "", paye_mode: "none", paye_fixed: "", age_group: "under65", uif_applies: true, phone: "", email: "", bank_details: "", tax_number: "", notes: "" })}>+ New employee</Button>}>Employees</SectionTitle>
+        <SectionTitle right={canEdit && <Button onClick={() => setE({ full_name: "", code: "", job_title: "", department: "", start_date: todayISO(), end_date: "", status: "Active", category: "Permanent Employee", pay_type: "monthly", rate: "", paye_mode: "none", paye_fixed: "", age_group: "under65", uif_applies: true, phone: "", email: "", bank_details: "", tax_number: "", notes: "" })}>+ New employee</Button>}>Employees</SectionTitle>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr><Th>Name</Th><Th>Job title</Th><Th>Paid</Th><Th right>Rate</Th><Th>PAYE</Th><Th>Status</Th><Th></Th></tr></thead>
+            <thead><tr><Th>Name</Th><Th>Job title</Th><Th>Category</Th><Th>Paid</Th><Th right>Rate</Th><Th>PAYE</Th><Th>Status</Th><Th></Th></tr></thead>
             <tbody>
               {employees.map(x => (
-                <tr key={x.id}><Td><b>{x.full_name}</b><br /><small style={{ color: COLORS.textMute }}>{x.code} {x.department}</small></Td><Td>{x.job_title}</Td><Td>{PAY_TYPES[x.pay_type]}</Td><Td right>{fmtMoney(x.rate)}</Td><Td><small>{x.paye_mode === "auto" ? "Auto" : x.paye_mode === "manual" ? fmtMoney(x.paye_fixed) : "None"}</small></Td>
+                <tr key={x.id}><Td><b>{x.full_name}</b><br /><small style={{ color: COLORS.textMute }}>{x.code} {x.department}</small></Td><Td>{x.job_title}</Td><Td><small>{x.category || "Permanent Employee"}</small></Td><Td>{PAY_TYPES[x.pay_type]}</Td><Td right>{fmtMoney(x.rate)}</Td><Td><small>{x.paye_mode === "auto" ? "Auto" : x.paye_mode === "manual" ? fmtMoney(x.paye_fixed) : "None"}</small></Td>
                   <Td><Badge color={x.status === "Active" ? COLORS.green : COLORS.textMute}>{x.status}</Badge></Td>
                   <Td style={{ whiteSpace: "nowrap" }}>{canEdit && <><Button variant="secondary" style={{ padding: "3px 12px", marginRight: 6 }} onClick={() => setE({ ...x, start_date: x.start_date || "", end_date: x.end_date || "" })}>Edit</Button><Button variant="danger" style={{ padding: "3px 12px" }} onClick={() => remove(x)}>✕</Button></>}</Td></tr>
               ))}

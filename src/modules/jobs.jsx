@@ -11,6 +11,17 @@ const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
 const q3 = v => (Math.round(v * 1000) / 1000).toLocaleString("en-ZA", { maximumFractionDigits: 3 });
 const nextNumber = list => { const p = `JC${new Date().getFullYear()}-`; let m = 0; list.forEach(j => { if (j.number?.startsWith(p)) m = Math.max(m, parseInt(j.number.slice(p.length), 10) || 0); }); return p + String(m + 1).padStart(3, "0"); };
 
+// Makes the job card for an invoice (called automatically when an invoice is created, or from the "missing job cards" button).
+export async function createJobCardForInvoice(inv, savedId, quotes) {
+  const { data } = await supabase.from("job_cards").select("number");
+  const number = nextNumber(data || []);
+  const q = (quotes || []).find(x => x.reference && x.reference === inv.quoteRef);
+  const lines = (inv.items || []).filter(i => (i.type || "item") === "item" && i.description).map(i => `• ${i.description}${i.quantity ? ` (${i.quantity}${i.unit ? " " + i.unit : ""})` : ""}`);
+  const row = { number, title: inv.project || `Job for ${inv.client}`, client_name: inv.client || "", project_id: inv.projectId || null, status: "Open", priority: "Normal", due_date: null, assigned_to: "", quoted: Number(inv.amount) || 0, labour_rate: 0, description: lines.join("\n"), quote_id: q?.id || null, quote_ref: inv.quoteRef || "", invoice_id: savedId || null, invoice_ref: inv.reference || "", auto_created: true };
+  const r = await supabase.from("job_cards").insert(row);
+  return r.error ? null : number;
+}
+
 export function jobFigures(job, moves) {
   const mats = moves.filter(m => m.job_id === job.id);
   const matCost = mats.reduce((s, m) => s + -n(m.qty) * n(m.unit_cost), 0);
@@ -20,7 +31,7 @@ export function jobFigures(job, moves) {
   return { mats, matCost, hrs, lab, cost, margin: n(job.quoted) - cost };
 }
 
-export default function JobsModule({ projects, canEdit, onPrint, canUseStock }) {
+export default function JobsModule({ projects, quotes = [], invoices = [], canEdit, onPrint, onSend, canUseStock }) {
   const [jobs, setJobs] = useState([]);
   const [items, setItems] = useState([]);
   const [moves, setMoves] = useState([]);
@@ -49,11 +60,19 @@ export default function JobsModule({ projects, canEdit, onPrint, canUseStock }) 
   const open = jobs.find(j => j.id === openId);
 
   async function save(j) {
-    const row = { title: (j.title || "").trim(), client_name: j.client_name || "", project_id: j.project_id || null, status: j.status || "Open", priority: j.priority || "Normal", due_date: j.due_date || null, assigned_to: j.assigned_to || "", quoted: n(j.quoted), labour_rate: n(j.labour_rate), description: j.description || "", completed_date: ["Done", "Invoiced"].includes(j.status) ? (j.completed_date || today) : null };
+    const row = { title: (j.title || "").trim(), client_name: j.client_name || "", project_id: j.project_id || null, status: j.status || "Open", priority: j.priority || "Normal", due_date: j.due_date || null, assigned_to: j.assigned_to || "", quote_id: j.quote_id || null, quote_ref: j.quote_ref || "", invoice_id: j.invoice_id || null, invoice_ref: j.invoice_ref || "", quoted: n(j.quoted), labour_rate: n(j.labour_rate), description: j.description || "", completed_date: ["Done", "Invoiced"].includes(j.status) ? (j.completed_date || today) : null };
     if (!row.title) { setMsg("Enter the job title."); return; }
     const { error } = j.id ? await supabase.from("job_cards").update(row).eq("id", j.id) : await supabase.from("job_cards").insert({ ...row, number: nextNumber(jobs) });
     if (error) { setMsg("Save failed: " + error.message); return; }
     setEdit(null); setMsg("Job card saved."); load();
+  }
+  async function makeMissing() {
+    const have = new Set(jobs.map(j => j.invoice_id).filter(Boolean));
+    const missing = invoices.filter(i => !have.has(i.id) && !jobs.some(j => j.invoice_ref && j.invoice_ref === i.reference));
+    if (!missing.length) { setMsg("Every invoice already has a job card."); return; }
+    if (!window.confirm(`Create ${missing.length} job card(s) for invoices that have none? (They are made with status Open.)`)) return;
+    let ok = 0; for (const i of missing) { if (await createJobCardForInvoice(i, i.id, quotes)) ok++; }
+    setMsg(`${ok} job card(s) created.`); load();
   }
   async function setStatus(j, status) {
     await supabase.from("job_cards").update({ status, completed_date: ["Done", "Invoiced"].includes(status) ? today : null }).eq("id", j.id); load();
@@ -89,6 +108,8 @@ export default function JobsModule({ projects, canEdit, onPrint, canUseStock }) 
             <div style={{ flex: "1 1 200px" }}><Label>Project</Label><select style={inputStyle} value={edit.project_id || ""} onChange={e => setEdit({ ...edit, project_id: e.target.value })}><option value="">— none —</option>{projects.map(p => <option key={p.id} value={p.id}>{p.code ? p.code + " – " : ""}{p.name}</option>)}</select></div>
             <div style={{ flex: "1 1 130px" }}><Label>Status</Label><select style={inputStyle} value={edit.status} onChange={e => setEdit({ ...edit, status: e.target.value })}>{STATUSES.map(s => <option key={s}>{s}</option>)}</select></div>
             <div style={{ flex: "1 1 120px" }}><Label>Priority</Label><select style={inputStyle} value={edit.priority} onChange={e => setEdit({ ...edit, priority: e.target.value })}>{PRIORITIES.map(s => <option key={s}>{s}</option>)}</select></div>
+            <div style={{ flex: "1 1 220px" }}><Label>Linked quotation</Label><select style={inputStyle} value={edit.quote_id || ""} onChange={e => { const q = quotes.find(x => x.id === e.target.value); setEdit({ ...edit, quote_id: q?.id || null, quote_ref: q?.reference || "", client_name: edit.client_name || q?.client || "", project_id: edit.project_id || q?.projectId || "" }); }}><option value="">— none —</option>{quotes.map(q => <option key={q.id} value={q.id}>{q.reference || "—"} – {q.client}</option>)}</select></div>
+            <div style={{ flex: "1 1 220px" }}><Label>Linked invoice</Label><select style={inputStyle} value={edit.invoice_id || ""} onChange={e => { const i = invoices.find(x => x.id === e.target.value); setEdit({ ...edit, invoice_id: i?.id || null, invoice_ref: i?.reference || "", quote_ref: edit.quote_ref || i?.quoteRef || "", client_name: edit.client_name || i?.client || "", project_id: edit.project_id || i?.projectId || "" }); }}><option value="">— none —</option>{invoices.map(i => <option key={i.id} value={i.id}>{i.reference || "—"} – {i.client}</option>)}</select></div>
             <F label="Due date" f="due_date" type="date" w={150} /><F label="Assigned to" f="assigned_to" /><F label="Amount quoted (R)" f="quoted" type="number" w={150} /><F label="Labour cost per hour (R)" f="labour_rate" type="number" w={170} />
           </div>
           <div style={{ height: 10 }} /><Label>Work description / instructions</Label>
@@ -97,7 +118,7 @@ export default function JobsModule({ projects, canEdit, onPrint, canUseStock }) 
         </Card>
       )}
 
-      {open ? <JobDetail job={open} figures={jobFigures(open, moves)} items={items} moves={moves} projectName={pname(open.project_id)} canEdit={canEdit} canUseStock={canUseStock} onBack={() => setOpenId(null)} onEdit={() => setEdit(open)} onStatus={s => setStatus(open, s)} onDelete={() => remove(open)} onHours={h => saveHours(open, h)} onIssue={(i, q) => issue(open, i, q)} onReturn={returnStock} onPrint={onPrint} /> : (
+      {open ? <JobDetail onSend={onSend} job={open} figures={jobFigures(open, moves)} items={items} moves={moves} projectName={pname(open.project_id)} canEdit={canEdit} canUseStock={canUseStock} onBack={() => setOpenId(null)} onEdit={() => setEdit(open)} onStatus={s => setStatus(open, s)} onDelete={() => remove(open)} onHours={h => saveHours(open, h)} onIssue={(i, q) => issue(open, i, q)} onReturn={returnStock} onPrint={onPrint} /> : (
         <>
           <Card>
             <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
@@ -106,15 +127,15 @@ export default function JobsModule({ projects, canEdit, onPrint, canUseStock }) 
             </div>
           </Card>
           <Card>
-            <SectionTitle right={<div style={{ display: "flex", gap: 8 }}>{canEdit && <Button onClick={() => setEdit({ status: "Open", priority: "Normal", quoted: 0, labour_rate: 0 })}>+ New job card</Button>}<Button variant="secondary" onClick={() => downloadCSV("job-cards.csv", [["No.", "Title", "Client", "Project", "Status", "Priority", "Due", "Assigned", "Quoted", "Cost"], ...rows.map(j => [j.number, j.title, j.client_name, j.project, j.status, j.priority, j.due_date, j.assigned_to, j.quoted, r2(jobFigures(j, moves).cost)])])}>CSV</Button></div>}>Workshop job cards</SectionTitle>
+            <SectionTitle right={<div style={{ display: "flex", gap: 8 }}>{canEdit && <Button onClick={() => setEdit({ status: "Open", priority: "Normal", quoted: 0, labour_rate: 0 })}>+ New job card</Button>}{canEdit && <Button variant="secondary" onClick={makeMissing}>Create job cards for invoices without one</Button>}<Button variant="secondary" onClick={() => downloadCSV("job-cards.csv", [["No.", "Title", "Client", "Project", "Status", "Priority", "Due", "Assigned", "Quoted", "Cost"], ...rows.map(j => [j.number, j.title, j.client_name, j.project, j.status, j.priority, j.due_date, j.assigned_to, j.quoted, r2(jobFigures(j, moves).cost)])])}>CSV</Button></div>}>Workshop job cards</SectionTitle>
             <FilterBar f={flt} setF={setFlt} names={jobs.map(j => j.client_name)} total={jobs.length} shown={shown.length} textPlaceholder="Search job, client, person…" extra={stF && <Button variant="secondary" style={{ padding: "6px 14px" }} onClick={() => setStF("")}>Status: {stF} ✕</Button>} />
             <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr><Th>No.</Th><Th>Job</Th><Th>Client</Th><Th>Assigned</Th><Th>Due</Th><Th>Priority</Th><Th>Status</Th><Th right>Quoted</Th><Th right>Cost so far</Th><Th></Th></tr></thead>
+              <thead><tr><Th>No.</Th><Th>Job</Th><Th>Client</Th><Th>Quotation / Invoice</Th><Th>Assigned</Th><Th>Due</Th><Th>Priority</Th><Th>Status</Th><Th right>Quoted</Th><Th right>Cost so far</Th><Th></Th></tr></thead>
               <tbody>
                 {shown.map(j => { const f = jobFigures(j, moves); return (
                   <tr key={j.id}><Td><span className="ledger-mono">{j.number}</span></Td>
                     <Td><a href="#o" onClick={e => { e.preventDefault(); setOpenId(j.id); }} style={{ color: COLORS.brass, fontWeight: 600 }}>{j.title}</a>{j.project && <><br /><small style={{ color: COLORS.textMute }}>{j.project}</small></>}</Td>
-                    <Td>{j.client_name}</Td><Td>{j.assigned_to}</Td>
+                    <Td>{j.client_name}</Td><Td><small>{[j.quote_ref, j.invoice_ref].filter(Boolean).join(" → ") || "—"}</small></Td><Td>{j.assigned_to}</Td>
                     <Td><span className="ledger-mono">{j.due_date || "—"}</span> {j.late && <Badge color={COLORS.rust}>LATE</Badge>}</Td>
                     <Td><Badge color={PC[j.priority]}>{j.priority}</Badge></Td>
                     <Td>{canEdit ? <select value={j.status} onChange={e => setStatus(j, e.target.value)} style={{ ...inputStyle, width: "auto", padding: "3px 6px", color: SC[j.status] }}>{STATUSES.map(s => <option key={s}>{s}</option>)}</select> : <Badge color={SC[j.status]}>{j.status}</Badge>}</Td>
@@ -130,22 +151,23 @@ export default function JobsModule({ projects, canEdit, onPrint, canUseStock }) 
   );
 }
 
-function JobDetail({ job, figures: f, items, moves, projectName, canEdit, canUseStock, onBack, onEdit, onStatus, onDelete, onHours, onIssue, onReturn, onPrint }) {
+function JobDetail({ onSend, job, figures: f, items, moves, projectName, canEdit, canUseStock, onBack, onEdit, onStatus, onDelete, onHours, onIssue, onReturn, onPrint }) {
   const [h, setH] = useState({ date: todayISO(), person: job.assigned_to || "", hours: "", note: "" });
   const [iss, setIss] = useState({ item: "", qty: "" });
   const hours = job.hours || [];
   const onHand = id => moves.filter(m => m.item_id === id).reduce((s, m) => s + n(m.qty), 0);
   const addHours = () => { if (!n(h.hours)) return; onHours([...hours, { id: uid(), date: h.date, person: h.person, hours: n(h.hours), note: h.note }]); setH({ ...h, hours: "", note: "" }); };
   const itemName = id => items.find(i => i.id === id)?.name || "(item)";
-  const print = () => onPrint({ type: "jobCard", payload: { job, project: projectName, figures: f, hours, mats: f.mats.map(m => ({ name: itemName(m.item_id), qty: -n(m.qty), unit: items.find(i => i.id === m.item_id)?.unit || "", cost: -n(m.qty) * n(m.unit_cost) })) } });
+  const printPayload = () => ({ job, project: projectName, figures: f, hours, mats: f.mats.map(m => ({ name: itemName(m.item_id), qty: -n(m.qty), unit: items.find(i => i.id === m.item_id)?.unit || "", cost: -n(m.qty) * n(m.unit_cost) })) });
+  const print = () => onPrint({ type: "jobCard", payload: printPayload() });
   return (
     <>
       <Card>
-        <SectionTitle sub={`${job.client_name || "No client"}${projectName ? " · " + projectName : ""}`} right={<Button variant="secondary" onClick={onBack}>← All job cards</Button>}>{job.number} – {job.title}</SectionTitle>
+        <SectionTitle sub={`${job.client_name || "No client"}${projectName ? " · " + projectName : ""}${job.quote_ref ? " · Quotation " + job.quote_ref : ""}${job.invoice_ref ? " · Invoice " + job.invoice_ref : ""}`} right={<Button variant="secondary" onClick={onBack}>← All job cards</Button>}>{job.number} – {job.title}</SectionTitle>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
           {canEdit && <select value={job.status} onChange={e => onStatus(e.target.value)} style={{ ...inputStyle, width: "auto" }}>{STATUSES.map(s => <option key={s}>{s}</option>)}</select>}
           {canEdit && <Button variant="secondary" onClick={onEdit}>Edit details</Button>}
-          <Button variant="secondary" onClick={print}>Print job card</Button>
+          <Button variant="secondary" onClick={print}>Print job card</Button>{onSend && <Button variant="secondary" onClick={() => onSend({ kind: "job_card", ref: job.number, clientName: job.client_name, project: projectName || job.title, printTarget: { type: "jobCard", payload: printPayload() }, filename: `Job card ${job.number}` })}>Send</Button>}
           {canEdit && <Button variant="danger" onClick={onDelete}>Delete</Button>}
         </div>
         {job.description && <div style={{ whiteSpace: "pre-line", fontSize: 13, marginBottom: 12 }}>{job.description}</div>}
@@ -189,7 +211,7 @@ export function JobCardDoc({ job, project, figures, hours, mats }) {
     <div>
       <div className="ledger-serif" style={{ fontSize: 22, fontWeight: 700 }}>Job card {job.number}</div>
       <div style={{ fontSize: 15, fontWeight: 600, margin: "4px 0 10px" }}>{job.title}</div>
-      <div style={{ display: "flex", gap: 30 }}><div style={{ flex: 1 }}>{row("Client", job.client_name)}{row("Project", project)}{row("Assigned to", job.assigned_to)}</div><div style={{ flex: 1 }}>{row("Status", job.status)}{row("Priority", job.priority)}{row("Due date", job.due_date)}</div></div>
+      <div style={{ display: "flex", gap: 30 }}><div style={{ flex: 1 }}>{row("Client", job.client_name)}{row("Project", project)}{row("Quotation", job.quote_ref)}{row("Invoice", job.invoice_ref)}{row("Assigned to", job.assigned_to)}</div><div style={{ flex: 1 }}>{row("Status", job.status)}{row("Priority", job.priority)}{row("Due date", job.due_date)}</div></div>
       {job.description && <div style={{ whiteSpace: "pre-line", fontSize: 12, margin: "12px 0", padding: 10, border: `1px solid ${COLORS.line}`, borderRadius: 6 }}>{job.description}</div>}
       <div style={{ fontWeight: 700, margin: "12px 0 4px" }}>Materials</div>
       <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>{mats.map((m, i) => <tr key={i}><td style={c}>{m.name}</td><td style={{ ...c, textAlign: "right" }}>{q3(m.qty)} {m.unit}</td></tr>)}{!mats.length && <tr><td style={c}>—</td><td style={c} /></tr>}</tbody></table>

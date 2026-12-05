@@ -14,18 +14,18 @@ function fromDb(r) {
   return {
     id: r.id, number: r.number || "", name: r.name || "", client: r.client_name || "", caddr: r.client_address || "",
     date: r.est_date, rev: r.rev || 0, status: r.status, scope: r.scope || "", galv: Number(r.galv) || 0,
-    secs: Array.isArray(r.secs) && r.secs.length ? r.secs : [makeSection("Structure", 15)], projectId: r.project_id, quoteRef: r.quote_ref,
+    secs: Array.isArray(r.secs) && r.secs.length ? r.secs : [makeSection("Structure", 15)], projectId: r.project_id, quoteRef: r.quote_ref, clientId: r.client_id || null,
   };
 }
 function toDb(e) {
   return {
     number: e.number, name: e.name, client_name: e.client, client_address: e.caddr, est_date: e.date || todayISO(), rev: Number(e.rev) || 0,
-    status: e.status, scope: e.scope, galv: Number(e.galv) || 0, secs: e.secs, project_id: e.projectId || null, quote_ref: e.quoteRef || null,
+    status: e.status, scope: e.scope, galv: Number(e.galv) || 0, secs: e.secs, project_id: e.projectId || null, quote_ref: e.quoteRef || null, client_id: e.clientId || null,
     updated_at: new Date().toISOString(),
   };
 }
 
-export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQuote, projects, canEdit = true }) {
+export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQuote, projects, clients = [], reloadProjects, canEdit = true }) {
   const [estimates, setEstimates] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [settings, setSettings] = useState(null);
@@ -137,13 +137,28 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
     if (est.quoteRef && !window.confirm(`A quotation (${est.quoteRef}) was already made from this estimate. Create a NEW quotation anyway? (Use this after a revision.)`)) return;
     const ref = await onCreateQuote({
       client: est.client || "Client", project: est.name, items, amount: Math.round(C.t.sell * 100) / 100,
-      scope: est.scope, clientAddress: est.caddr, validDays: settings?.valid_days || 30,
+      scope: est.scope, clientAddress: est.caddr, validDays: settings?.valid_days || 30, estimateId: est.id, projectId: est.projectId || null,
     });
     if (!ref) { setMsg("Could not create the quotation. Please try again."); return; }
     const status = est.status === "Draft" ? "Sent" : est.status;
     setEstimates(l => l.map(x => (x.id === est.id ? { ...x, quoteRef: ref, status } : x)));
     await supabase.from("steel_estimates").update({ quote_ref: ref, status, updated_at: new Date().toISOString() }).eq("id", est.id);
     setMsg(`Quotation ${ref} was created. Open the Quotes tab to review, edit, print or send it.`);
+  }
+
+  // Projects are born from estimates: copies the estimate data into a new project and links both ways.
+  async function makeProject(est) {
+    if (est.projectId) { setMsg("This estimate already has a project. Open it in the Projects tab."); return; }
+    if (!est.clientId && !window.confirm("This estimate's client is not in your client list. Create the project anyway?")) return;
+    const C = calcEstimate(est, 0);
+    const row = { code: "P-" + String(est.number || "").replace(/^EST/, ""), name: est.name, client_name: est.client || "", client_id: est.clientId || null, status: "Planned", start_date: todayISO(), end_date: null, budget: Math.round(C.t.sell * 100) / 100, notes: est.scope || "", estimate_id: est.id, estimate_number: est.number };
+    const { data, error } = await supabase.from("projects").insert(row).select().single();
+    if (error) { setMsg("Could not create the project: " + error.message + " — has the Phase 7 SQL been run?"); return; }
+    await supabase.from("steel_estimates").update({ project_id: data.id }).eq("id", est.id);
+    if (est.quoteRef) await supabase.from("quotes").update({ project_id: data.id, estimate_id: est.id }).eq("reference", est.quoteRef);
+    setEstimates(l => l.map(x => (x.id === est.id ? { ...x, projectId: data.id } : x)));
+    if (reloadProjects) reloadProjects();
+    setMsg(`Project ${row.code} was created from this estimate. It now shows on the Dashboard project board.`);
   }
 
   // ---------- price list actions ----------
@@ -187,7 +202,7 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
           const needs = ["costing", "breakdown"].includes(k) && !cur;
           return (
             <button key={k} disabled={needs} onClick={() => setView(k)} className="ledger-btn"
-              style={{ border: `1px solid ${view === k ? COLORS.brass : COLORS.line}`, background: view === k ? COLORS.brass : "transparent", color: view === k ? "#fff" : needs ? COLORS.line : COLORS.ink, borderRadius: 18, padding: "6px 16px", fontSize: 13, fontWeight: 600, cursor: needs ? "default" : "pointer" }}>
+              style={{ border: `1px solid ${view === k ? COLORS.brass : COLORS.line}`, background: view === k ? COLORS.brass : "transparent", color: view === k ? COLORS.onAccent : needs ? COLORS.textMute : COLORS.ink, borderRadius: 18, padding: "6px 16px", fontSize: 13, fontWeight: 600, cursor: needs ? "default" : "pointer" }}>
               {l}
             </button>
           );
@@ -196,8 +211,8 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
       </div>
       {msg && <div style={{ background: COLORS.greenSoft, border: `1px solid ${COLORS.green}`, borderRadius: 6, padding: "8px 12px", fontSize: 13, display: "flex", justifyContent: "space-between" }}><span>{msg}</span><button onClick={() => setMsg(null)} style={{ border: 0, background: "none", cursor: "pointer" }}>✕</button></div>}
 
-      {view === "list" && <EstimateList estimates={estimates} effVat={effVat} onNew={createEstimate} onOpen={openEst} onRev={newRevision} onDelete={deleteEstimate} onStatus={setStatusDirect} onQuote={makeQuote} canEdit={canEdit} />}
-      {view === "costing" && cur && <Costing est={cur} sec={sec} secIdx={Math.min(secIdx, cur.secs.length - 1)} setSecIdx={setSecIdx} edit={edit} editSec={editSec} effVat={effVat} materials={materials} projects={projects} settings={settings} canEdit={canEdit} goPrices={() => setView("prices")} onQuote={() => makeQuote(cur)} />}
+      {view === "list" && <EstimateList estimates={estimates} effVat={effVat} onNew={createEstimate} onOpen={openEst} onRev={newRevision} onDelete={deleteEstimate} onStatus={setStatusDirect} onQuote={makeQuote} onProject={makeProject} projects={projects} canEdit={canEdit} />}
+      {view === "costing" && cur && <Costing est={cur} sec={sec} secIdx={Math.min(secIdx, cur.secs.length - 1)} setSecIdx={setSecIdx} edit={edit} editSec={editSec} effVat={effVat} materials={materials} projects={projects} settings={settings} canEdit={canEdit} goPrices={() => setView("prices")} onQuote={() => makeQuote(cur)} onProject={() => makeProject(cur)} clients={clients} />}
       {view === "breakdown" && cur && <Breakdown est={cur} effVat={effVat} onPrint={() => onPrint({ type: "steelBreakdown", payload: { est: cur, vatRate: effVat } })} />}
       {view === "prices" && <PriceList materials={materials} onSeed={importSeed} onSave={saveMaterial} onDelete={deleteMaterial} canEdit={canEdit} />}
       {view === "settings" && settings && <Defaults settings={settings} onSave={saveSettings} canEdit={canEdit} />}
@@ -206,7 +221,7 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
 }
 
 // ---------- Estimate list ----------
-function EstimateList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, onQuote, canEdit }) {
+function EstimateList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, onQuote, onProject, projects, canEdit }) {
   const [flt, setFlt] = useState(EMPTY_FILTER);
   const rows = applyFilter(estimates, flt, "date", "client", ["client", "name", "number", "quoteRef"]).map(e => ({ e, t: calcEstimate(e, effVat).t }));
   const sum = (st, k) => rows.filter(r => st.includes(r.e.status)).reduce((s, r) => s + r.t[k], 0);
@@ -226,7 +241,7 @@ function EstimateList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onSta
         <FilterBar f={flt} setF={setFlt} names={estimates.map(e => e.client)} total={estimates.length} shown={rows.length} textPlaceholder="Search client, project or number…" />
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr><Th>No.</Th><Th>Project</Th><Th>Client</Th><Th right>Rev</Th><Th>Status</Th><Th right>Total</Th><Th>Quotation</Th><Th></Th></tr></thead>
+            <thead><tr><Th>No.</Th><Th>Project</Th><Th>Client</Th><Th right>Rev</Th><Th>Status</Th><Th right>Total</Th><Th>Quotation</Th><Th>Project</Th><Th></Th></tr></thead>
             <tbody>
               {rows.map(({ e, t }) => (
                 <tr key={e.id}>
@@ -237,6 +252,7 @@ function EstimateList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onSta
                   <Td>{canEdit ? <select value={e.status} onChange={ev => onStatus(e, ev.target.value)} style={{ ...inputStyle, width: 110, padding: "4px 6px" }}>{EST_STATUSES.map(s => <option key={s}>{s}</option>)}</select> : <Badge color={STATUS_COLOR[e.status]}>{e.status}</Badge>}</Td>
                   <Td right>{fmtMoney(t.final)}</Td>
                   <Td>{e.quoteRef ? <Badge color={COLORS.green}>{e.quoteRef}</Badge> : <span style={{ color: COLORS.textMute, fontSize: 12 }}>—</span>}</Td>
+                  <Td>{e.projectId ? <Badge color={COLORS.green}>{(projects || []).find(p => p.id === e.projectId)?.code || "Project"}</Badge> : canEdit ? <Button variant="secondary" style={{ padding: "3px 10px" }} onClick={() => onProject(e)}>Create project</Button> : "—"}</Td>
                   <Td style={{ whiteSpace: "nowrap" }}>
                     {canEdit && <Button variant="secondary" style={{ padding: "4px 10px", marginRight: 6 }} onClick={() => onQuote(e)}>Create quotation</Button>}
                     {canEdit && <Button variant="secondary" style={{ padding: "4px 10px", marginRight: 6 }} onClick={() => onRev(e)}>New revision</Button>}
@@ -254,7 +270,7 @@ function EstimateList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onSta
 }
 
 // ---------- Costing editor ----------
-function Costing({ est, sec, secIdx, setSecIdx, edit, editSec, effVat, materials, projects, settings, canEdit, goPrices, onQuote }) {
+function Costing({ est, sec, secIdx, setSecIdx, edit, editSec, effVat, materials, projects, settings, canEdit, goPrices, onQuote, onProject, clients }) {
   const C = useMemo(() => calcEstimate(est, effVat), [est, effVat]);
   const sc = C.cs[secIdx];
   const [q, setQ] = useState(""), [cat, setCat] = useState("");
@@ -293,20 +309,22 @@ function Costing({ est, sec, secIdx, setSecIdx, edit, editSec, effVat, materials
           <SectionTitle>Project</SectionTitle>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
             <F label="Project name"><input style={inputStyle} disabled={!canEdit} value={est.name} onChange={e => setEst("name", e.target.value)} /></F>
-            <F label="Client"><input style={inputStyle} disabled={!canEdit} value={est.client} onChange={e => setEst("client", e.target.value)} /></F>
+            <F label="Client (choose from your clients)"><input list="est-clients" placeholder="Start typing to search…" style={inputStyle} disabled={!canEdit} value={est.client} onChange={e => { const v = e.target.value; const c = (clients || []).find(x => x.name === v); setEst("client", v); setEst("clientId", c ? c.id : null); if (c && c.address) setEst("caddr", c.address); }} />
+              <datalist id="est-clients">{(clients || []).map(c => <option key={c.id} value={c.name} />)}</datalist>
+              {est.client && !est.clientId && <div style={{ fontSize: 11, color: COLORS.rust, marginTop: 3 }}>Not in your client list – pick a client from the list (add new ones in the Clients tab).</div>}</F>
             <F label="Estimate no."><input style={inputStyle} disabled={!canEdit} value={est.number} onChange={e => setEst("number", e.target.value)} /></F>
             <F label="Date"><input type="date" style={inputStyle} disabled={!canEdit} value={est.date || ""} onChange={e => setEst("date", e.target.value)} /></F>
             <F label="Revision"><input type="number" style={inputStyle} disabled={!canEdit} value={est.rev} onChange={e => setEst("rev", e.target.value)} /></F>
             <F label="Status"><select style={inputStyle} disabled={!canEdit} value={est.status} onChange={e => setEst("status", e.target.value)}>{EST_STATUSES.map(s => <option key={s}>{s}</option>)}</select></F>
             <F label="Default galvanizing R/kg"><input type="number" step="any" style={inputStyle} disabled={!canEdit} value={est.galv} onChange={e => setEst("galv", e.target.value === "" ? 0 : parseFloat(e.target.value))} /></F>
-            <F label="Linked project"><select style={inputStyle} disabled={!canEdit} value={est.projectId || ""} onChange={e => setEst("projectId", e.target.value || null)}><option value="">— none —</option>{(projects || []).map(p => <option key={p.id} value={p.id}>{p.code ? p.code + " · " : ""}{p.name}</option>)}</select></F>
+            <F label="Project"><div style={{ fontSize: 13, paddingTop: 8 }}>{est.projectId ? <Badge color={COLORS.green}>{(projects || []).find(p => p.id === est.projectId)?.name || "Project created"}</Badge> : <span style={{ color: COLORS.textMute }}>Not created yet – use “Create project” on the right.</span>}</div></F>
           </div>
         </Card>
 
         <Card>
           <SectionTitle sub={`Everything below belongs to the selected section: ${sec.name}`}>Project sections</SectionTitle>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            {est.secs.map((s, i) => <button key={s.id || i} onClick={() => setSecIdx(i)} className="ledger-btn" style={{ border: `1px solid ${i === secIdx ? COLORS.brass : COLORS.line}`, background: i === secIdx ? COLORS.brass : "transparent", color: i === secIdx ? "#fff" : COLORS.ink, borderRadius: 18, padding: "5px 14px", fontSize: 13, cursor: "pointer" }}>{s.name}</button>)}
+            {est.secs.map((s, i) => <button key={s.id || i} onClick={() => setSecIdx(i)} className="ledger-btn" style={{ border: `1px solid ${i === secIdx ? COLORS.brass : COLORS.line}`, background: i === secIdx ? COLORS.brass : "transparent", color: i === secIdx ? COLORS.onAccent : COLORS.ink, borderRadius: 18, padding: "5px 14px", fontSize: 13, cursor: "pointer" }}>{s.name}</button>)}
             {canEdit && <Button variant="secondary" onClick={() => { edit(e => e.secs.push(makeSection("Section " + (e.secs.length + 1), settings?.markup ?? 15))); setSecIdx(est.secs.length); }}>+ Add section</Button>}
           </div>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12, alignItems: "flex-end" }}>
@@ -408,7 +426,7 @@ function Costing({ est, sec, secIdx, setSecIdx, edit, editSec, effVat, materials
           {row("Subtotal excl. VAT", fmtMoney(C.t.sell), true)}
           {effVat > 0 && row(`VAT (${effVat}%)`, fmtMoney(C.t.vat))}
           <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 8, fontWeight: 700 }}><span>{effVat > 0 ? "Final price" : "Total"}</span><span className="ledger-mono" style={{ fontSize: 20, color: COLORS.brass }}>{fmtMoney(C.t.final)}</span></div>
-          {canEdit && <div style={{ marginTop: 14 }}><Button onClick={onQuote} style={{ width: "100%" }}>Create quotation →</Button><div style={{ fontSize: 11, color: COLORS.textMute, marginTop: 6 }}>{est.quoteRef ? `Last quotation made from this estimate: ${est.quoteRef} (see the Quotes tab).` : "Makes a real quotation in the Quotes tab with the next SQ number."}</div></div>}
+          {canEdit && <div style={{ marginTop: 14 }}><Button onClick={onQuote} style={{ width: "100%" }}>Create quotation →</Button>{!est.projectId && <Button variant="secondary" onClick={onProject} style={{ width: "100%", marginTop: 8 }}>Create project from estimate →</Button>}<div style={{ fontSize: 11, color: COLORS.textMute, marginTop: 6 }}>{est.quoteRef ? `Last quotation made from this estimate: ${est.quoteRef} (see the Quotes tab).` : "Makes a real quotation in the Quotes tab with the next SQ number."}</div></div>}
         </Card>
       </div>
     </div>

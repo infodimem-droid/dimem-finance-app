@@ -41,19 +41,19 @@ export default function ProjectsModule({ projects, reload, canEdit = true }) {
         </Card>
       )}
       <Card>
-        <SectionTitle sub="One shared list used by steel estimates, contractors and the modules to come." right={canEdit && <Button onClick={() => setEdit({ code: "", name: "", client_name: "", status: "Active", start_date: "", end_date: "", budget: 0, notes: "" })}>+ New project</Button>}>Projects</SectionTitle>
+        <SectionTitle sub="Projects are created from an approved estimate (Steel Costing → Create project). Here you follow them and update their status and dates.">Projects</SectionTitle>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr><Th>Code</Th><Th>Project</Th><Th>Client</Th><Th>Status</Th><Th>Dates</Th><Th right>Budget</Th><Th></Th></tr></thead>
+            <thead><tr><Th>Code</Th><Th>Project</Th><Th>Client</Th><Th>Status</Th><Th>Dates</Th><Th right>Budget</Th><Th>From estimate</Th><Th></Th></tr></thead>
             <tbody>
               {projects.map(p => (
                 <tr key={p.id}>
                   <Td><span className="ledger-mono">{p.code}</span></Td><Td><b>{p.name}</b>{p.notes && <><br /><small style={{ color: COLORS.textMute }}>{p.notes}</small></>}</Td><Td>{p.client_name}</Td>
-                  <Td><Badge color={STATUS_COLOR[p.status]}>{p.status}</Badge></Td><Td><small>{p.start_date || "—"} → {p.end_date || "—"}</small></Td><Td right>{p.budget ? fmtMoney(p.budget) : "—"}</Td>
+                  <Td><Badge color={STATUS_COLOR[p.status]}>{p.status}</Badge></Td><Td><small>{p.start_date || "—"} → {p.end_date || "—"}</small></Td><Td right>{p.budget ? fmtMoney(p.budget) : "—"}</Td><Td>{p.estimate_number ? <Badge color={COLORS.green}>{p.estimate_number}</Badge> : <span style={{ color: COLORS.textMute }}>—</span>}</Td>
                   <Td style={{ whiteSpace: "nowrap" }}>{canEdit && <><Button variant="secondary" style={{ padding: "3px 10px", marginRight: 6 }} onClick={() => setEdit({ ...p })}>Edit</Button><Button variant="danger" style={{ padding: "3px 10px" }} onClick={() => remove(p)}>✕</Button></>}</Td>
                 </tr>
               ))}
-              {!projects.length && <tr><Td><span style={{ color: COLORS.textMute }}>No projects yet.</span></Td></tr>}
+              {!projects.length && <tr><Td><span style={{ color: COLORS.textMute }}>No projects yet. Create an estimate in Steel Costing and press “Create project”.</span></Td></tr>}
             </tbody>
           </table>
         </div>
