@@ -21,6 +21,7 @@ import JobCostingModule, { ProjectReportDoc } from './modules/jobcosting.jsx';
 import EmailTab, { EmailDialog, DEFAULT_TEMPLATES, elementToPdf } from './modules/email.jsx';
 import ProjectBoard from './modules/projectboard.jsx';
 import ProjectsModule from './modules/projects.jsx';
+import { PayDocsPrint } from './modules/paydocs.jsx';
 import HRModule, { PayslipDoc, PayrollSummaryDoc, TimesheetDoc } from './modules/hr.jsx';
 import { BrandingContext, useBranding, BrandingTab, cacheLogo, cachedLogo } from './branding.jsx';
 import { DEFAULT_BRANDING } from './defaultBranding.js';
@@ -622,7 +623,7 @@ if (!authChecked) return null;
         ) : tab === "steel" ? (
           <SteelModule clients={clients} reloadProjects={fetchProjects} vatRegistered={vatRegistered} vatRate={vatRate} onPrint={setPrintTarget} onCreateQuote={createQuoteFromEstimate} projects={projects} canEdit={canEditModule(userRole, "steel")} />
         ) : tab === "hr" ? (
-          <HRModule canEdit={canEditModule(userRole, "hr")} addTransaction={addTransaction} onPrint={setPrintTarget} />
+          <HRModule canEdit={canEditModule(userRole, "hr")} addTransaction={addTransaction} onPrint={setPrintTarget} onSend={openEmail} userEmail={userEmail} />
         ) : tab === "branding" ? (
           <BrandingTab key={branding.id || "default"} branding={branding} onSave={saveBranding} canEdit={canEditModule(userRole, "branding")} />
         ) : tab === "jobcosting" ? (
@@ -754,6 +755,7 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
       {target.type === "quote" && <QuoteDoc {...target.payload} vatRegistered={vatRegistered} vatRate={vatRate} />}
       {target.type === "clientStatement" && <ClientStatementDoc {...target.payload} />}
       {target.type === "payslip" && <PayslipDoc {...target.payload} />}
+      {target.type === "payDoc" && <PayDocsPrint {...target.payload} />}
       {target.type === "projectReport" && <ProjectReportDoc {...target.payload} />}
       {target.type === "jobCard" && <JobCardDoc {...target.payload} />}
       {target.type === "stockList" && <StockListDoc {...target.payload} />}

@@ -216,3 +216,12 @@ PHASE 2h (addition) – QUOTATION FROM AN ESTIMATE
 
 PHASE 2h (addition) – QUOTE / INVOICE DETAILS IN THE LIST
 - Click any quotation or invoice row (or its number, marked ▸) to open its details under the row: every section, item, quantity, unit price and amount, section totals and the total. Click again to close. The action buttons and the status control do not open it.
+
+PHASE 2h (addition) – PAYROLL, HR AND SARS DOCUMENTS
+1. Supabase > SQL Editor > New query: paste supabase/phase9.sql > Run (after phase8.sql).
+2. HR & Payroll > Employer: fill in company details (PAYE / SDL / UIF / COIDA numbers, address, director, bank). Used on all SARS documents.
+3. HR & Payroll > Employees: complete each record (names, ID, birth date, tax number, address, bank, leave days, retirement/medical, standing monthly items). Rows missing SARS data show a red warning.
+4. Payroll: new payroll gets pay date and each employee's standing items. "Items" button = extra earnings, allowances, reimbursements, fringe benefits, deductions. Payslip keeps your header/footer; now shows hours x rate, itemised earnings and deductions, company contributions, year to date and leave balance. Payslips can be e-mailed.
+5. Reports & SARS tab: payroll register, salary summary + EFT list, employee cost, overtime, annual summary, leave report, employee master list, EMP201, EMP501 (interim/annual), IRP5 / IT3(a) (one or all), UIF, SDL, PAYE, COIDA/Rand Mutual earnings declaration, employment contract (BCEA s29), certificate of service (s42).
+   Open document > Edit > Save (kept under "Saved documents") > Print / Save as PDF > E-mail > Export CSV. "Refresh from payroll" rebuilds from current payroll.
+NOTE: submissions to SARS (EMP201, EMP501, IRP5) are still filed on SARS eFiling / e@syFile. ETI and PRN are entered manually. Finalise payrolls before using documents officially. PAYE on bonuses uses simple annualisation.

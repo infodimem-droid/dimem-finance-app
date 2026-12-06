@@ -82,13 +82,13 @@ export function StatBlock({ label, value, color }) {
   );
 }
 
-export function Button({ children, onClick, variant = "primary", type = "button", style }) {
+export function Button({ children, onClick, variant = "primary", type = "button", style, ...rest }) {
   const bg = variant === "primary" ? COLORS.lime : COLORS.field;
   const color = variant === "primary" ? COLORS.btnText : variant === "danger" ? COLORS.rust : COLORS.ink;
   const border = variant === "primary" ? "none" : `1px solid ${variant === "danger" ? COLORS.rust : COLORS.line}`;
   return (
     <button
-      type={type}
+      type={type} {...rest}
       className="ledger-btn"
       onClick={onClick}
       style={{
