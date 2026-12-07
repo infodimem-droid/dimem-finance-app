@@ -3,17 +3,19 @@ import { supabase } from "../supabaseClient";
 import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV } from "../ui.jsx";
 import { calcEstimate } from "./steelCalc.js";
 import { jobFigures } from "./jobs.jsx";
+import { BudgetCard, VarianceTab, budgetFromEstimate, actualByCategory } from "./jobsheet.jsx";
 
 const n = toNum;
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
-export const COST_CATS = ["Labour", "Materials", "Purchases", "Subcontractor", "Transport", "Other"];
+export const COST_CATS = ["Labour", "Materials", "Purchases", "Consumables", "Galvanising", "Equipment", "Subcontractor", "Transport", "Other"];
 const LINKS = { project: "Project", quotation: "Quotation", invoice: "Invoice", job_card: "Work order / Job card" };
 const pct = v => (isFinite(v) ? v.toFixed(1) + "%" : "—");
 
 // Pure maths for one project (also used by the dashboard project board)
-export function projectFigures(p, { costs, quotes, invoices, jobs, moves, estimates }) {
+export function projectFigures(p, { costs, quotes, invoices, jobs, moves, estimates, budget = [] }) {
   const est = estimates.find(e => e.id === p.estimate_id);
-  const estimated = est ? calcEstimate({ ...est, secs: est.secs || [] }, 0).t.direct : null;
+  const bl = budget.filter(r => r.project_id === p.id);
+  const estimated = bl.length ? r2(bl.filter(r => r.category !== "Markup").reduce((s, r) => s + n(r.amount), 0)) : est ? calcEstimate({ ...est, secs: est.secs || [] }, 0).t.direct : null;
   const qs = quotes.filter(q => q.projectId === p.id && q.status !== "declined");
   const won = qs.filter(q => ["accepted", "converted"].includes(q.status));
   const quoted = (won.length ? won : qs.slice().sort((a, b) => String(b.issueDate).localeCompare(String(a.issueDate))).slice(0, 1)).reduce((s, q) => s + n(q.amount), 0);
@@ -37,6 +39,8 @@ export default function JobCostingModule({ projects, quotes, invoices, canEdit, 
   const [jobs, setJobs] = useState([]);
   const [moves, setMoves] = useState([]);
   const [estimates, setEstimates] = useState([]);
+  const [budget, setBudget] = useState([]);
+  const [pos, setPos] = useState([]);
   const [msg, setMsg] = useState(null);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(null);
@@ -49,12 +53,24 @@ export default function JobCostingModule({ projects, quotes, invoices, canEdit, 
     setCosts(a.data || []);
     const [b, c, d] = await Promise.all([supabase.from("job_cards").select("*"), supabase.from("stock_moves").select("*"), supabase.from("steel_estimates").select("id,number,secs,galv")]);
     setJobs(b.data || []); setMoves(c.data || []); setEstimates(d.data || []);
+    const [bb, pp] = await Promise.all([supabase.from("job_budget").select("*"), supabase.from("purchase_orders").select("id,number,supplier,project_id,status,total,lines")]);
+    setBudget(bb.data || []); setPos(pp.data || []);
     setLoading(false);
   }
   useEffect(() => { load(); }, []);
-  const ctx = { costs, quotes, invoices, jobs, moves, estimates };
-  const rows = useMemo(() => projects.map(p => ({ p, f: projectFigures(p, ctx) })), [projects, costs, quotes, invoices, jobs, moves, estimates]);
+  const ctx = { costs, quotes, invoices, jobs, moves, estimates, budget };
+  const rows = useMemo(() => projects.map(p => ({ p, f: projectFigures(p, ctx) })), [projects, costs, quotes, invoices, jobs, moves, estimates, budget]);
   const orphan = costs.filter(c => !c.project_id);
+  const estimateFor = p => { const id = p.estimate_id || quotes.find(q => q.projectId === p.id && q.estimateId)?.estimateId; return estimates.find(e => e.id === id) || null; };
+  const jobCardCosts = p => jobs.filter(x => x.project_id === p.id).flatMap(x => { const f = jobFigures(x, moves); return [{ category: "Labour", amount: f.lab }, { category: "Materials", amount: f.matCost }]; });
+  const committedBy = p => { const o = {}; pos.filter(x => x.project_id === p.id && ["Ordered", "Received"].includes(x.status)).forEach(x => (x.lines || []).forEach(l => { const k = l.cat === "Purchases" ? "Materials" : l.cat || "Materials"; o[k] = (o[k] || 0) + n(l.qty) * n(l.cost); })); return o; };
+  // first time a project's cost sheet is opened: import the estimate automatically
+  useEffect(() => {
+    const open = projects.find(p => p.id === pid); if (!open || !canEdit || loading) return;
+    const est = estimateFor(open); if (!est || budget.some(r => r.project_id === open.id)) return;
+    const lines = budgetFromEstimate(est).map(l => ({ ...l, project_id: open.id }));
+    if (lines.length) supabase.from("job_budget").insert(lines).then(() => { setMsg(`Job cost sheet filled in automatically from estimate ${est.number}.`); load(); });
+  }, [pid, loading, budget.length, estimates.length]);
 
   function resolve(type, id) {
     const proj = x => projects.find(p => p.id === x);
@@ -89,7 +105,7 @@ export default function JobCostingModule({ projects, quotes, invoices, canEdit, 
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div style={{ display: "flex", gap: 8 }}>{[["profit", "Project profitability"], ["entries", "Cost entries"]].map(([k, l]) => <button key={k} onClick={() => { setView(k); setPid(null); }} className="ledger-btn" style={{ border: `1px solid ${view === k ? COLORS.brass : COLORS.line}`, background: view === k ? COLORS.brass : COLORS.field, color: view === k ? COLORS.onAccent : COLORS.ink, borderRadius: 999, padding: "7px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{l}</button>)}</div>
+      <div style={{ display: "flex", gap: 8 }}>{[["profit", "Project profitability"], ["variance", "Estimated vs actual"], ["entries", "Cost entries"]].map(([k, l]) => <button key={k} onClick={() => { setView(k); setPid(null); }} className="ledger-btn" style={{ border: `1px solid ${view === k ? COLORS.brass : COLORS.line}`, background: view === k ? COLORS.brass : COLORS.field, color: view === k ? COLORS.onAccent : COLORS.ink, borderRadius: 999, padding: "7px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{l}</button>)}</div>
       {msg && <div style={{ background: COLORS.greenSoft, border: `1px solid ${COLORS.green}`, borderRadius: 10, padding: "8px 12px", fontSize: 13, display: "flex", justifyContent: "space-between" }}><span>{msg}</span><button onClick={() => setMsg(null)} style={{ border: "none", background: "none", cursor: "pointer", color: COLORS.ink }}>✕</button></div>}
 
       {form && (
@@ -140,6 +156,7 @@ export default function JobCostingModule({ projects, quotes, invoices, canEdit, 
             <div style={{ fontSize: 12, color: COLORS.textMute, marginBottom: 12 }}>Profit is worked out on the {f.basis}. {f.variance != null && (f.variance > 0 ? `Actual cost is ${fmtMoney(f.variance)} OVER the estimate.` : `Actual cost is ${fmtMoney(-f.variance)} under the estimate.`)}</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{canEdit && <Button onClick={() => startForm("project", open.id)}>+ Record a cost</Button>}<Button variant="secondary" onClick={() => onPrint({ type: "projectReport", payload: reportDoc(open, f) })}>Print report</Button><Button variant="secondary" onClick={() => onSend({ kind: "report", ref: open.code || open.name, clientName: open.client_name, project: open.name, printTarget: { type: "projectReport", payload: reportDoc(open, f) }, filename: `Project report ${open.name}` })}>Send report</Button></div>
           </Card>
+          <BudgetCard project={open} est={estimateFor(open)} rows={budget} actualByCat={actualByCategory(f.entries.concat(jobCardCosts(open)))} committed={committedBy(open)} canEdit={canEdit} reload={load} setMsg={setMsg} />
           <Card>
             <SectionTitle>Cost breakdown</SectionTitle>
             <table style={{ width: "100%", borderCollapse: "collapse" }}><thead><tr><Th>Type</Th><Th right>Cost</Th><Th right>% of actual</Th></tr></thead>
@@ -150,6 +167,8 @@ export default function JobCostingModule({ projects, quotes, invoices, canEdit, 
             <CostTable list={f.entries} canEdit={canEdit} onDelete={remove} />
           </Card>
         </>); })()}
+
+      {view === "variance" && <VarianceTab projects={projects} quotes={quotes} invoices={invoices} costs={costs} jobs={jobs} moves={moves} estimates={estimates} budget={budget} pos={pos} figures={p => projectFigures(p, ctx)} />}
 
       {view === "entries" && (() => {
         const list = applyFilter(costs, flt, "cost_date", "client_name", ["description", "supplier", "project_name", "quote_ref", "invoice_ref", "job_ref", "category"]);

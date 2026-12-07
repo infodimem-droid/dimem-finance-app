@@ -184,3 +184,55 @@ EMAIL: "Send" on quotes, invoices, statements, job cards and project reports.
   It makes the PDF, fills in the client's e-mail (from Clients), subject and message from
   editable templates (Email tab), then opens Gmail / your e-mail app. Attach the PDF
   (saved in Downloads) and press Send. The Email tab logs every document prepared.
+
+=====================================================================
+PHASE 2h – BANK E-MAIL INBOX (automatic transactions from bank notifications)
+=====================================================================
+1. Supabase > SQL Editor > New query: paste supabase/phase8.sql > Run (after phase1..7).
+2. Deploy the code as usual (npm install, npm run build, git add -A, git commit, git push).
+3. In the app open  Bank Inbox > Setup / test:
+   - paste one of your bank e-mails into the tester to see what the app understands;
+   - copy the Google Apps Script shown there into script.google.com (signed in to the mailbox that receives the bank e-mails),
+     the SEARCH line is already set to FNB (inContact@fnb.co.za); press Run once, then add a time trigger (every 5 minutes) for function "run".
+4. New bank e-mails appear under "To review". Choose Income/Expense and a category, then Post (or "Post + remember" to create a rule).
+5. Category rules: keyword -> category. Tick "post automatically" only for items you trust. You can also add your own categories.
+Only finance_manager and admin can see or change the Bank Inbox. Items are never posted twice (each e-mail is stored once).
+
+PHASE 2h (addition) – EXPENSES MUST BE ALLOCATED TO A JOB
+- Every expense (Transactions form and Bank Inbox) must be allocated to a Project, Quotation, Invoice, Job card or "General overhead" before it can be saved/posted. Income can optionally be linked the same way.
+- An expense allocated to a job is also recorded automatically as a cost line on that job (Job Costing), so profitability uses real bank figures. Deleting the transaction removes that cost line.
+- Old/CSV-imported expenses show "Not allocated"; click the entry in the Transactions list to allocate it. Filter: "Expenses not allocated to a job". The Dashboard "Needs attention" panel counts them.
+- Payroll postings count as General overhead. Category rules may carry the allocation "General overhead" (e.g. rent), which allows safe auto-posting.
+- Same SQL file: supabase/phase8.sql (adds the allocation columns).
+
+PHASE 2h (addition) – IMPORTING THE OLD BANK TRANSACTIONS (Mar–Nov 2026)
+1. Transactions tab > Import from CSV > choose DiMEM_Bank_Transactions_Mar-Nov_2026.csv > check the preview > Import. Rows already in the app are skipped; new categories are added to the category lists automatically. Do it once only.
+2. Bank balance card (top of Transactions): type the opening balance (closing balance of February) and start date 2026-03-01 > Save. OR, right after the import, type your real bank balance after the last imported transaction (14 Nov) and press "Match it". The Dashboard bank balance uses the same figure.
+3. Tidy up: search (e.g. "Sasol"), tick the rows (or "Select all … shown"), then set the category and/or allocate them to a job in one step. Use the month and type filters and the "Expenses not allocated to a job" filter. The list shows 100 rows per page.
+
+PHASE 2h (addition) – QUOTATION FROM AN ESTIMATE
+- "Create quotation" now makes one normal line per estimate section: description in sentence case (only text typed in CAPITALS is changed), Qty 1, Unit price = the section total, full-detail layout (Qty / Unit price / Amount columns). Change the quantity or price in the quote as needed.
+- New "Fix CAPITALS" button in the quote/invoice item editor converts descriptions typed in capitals (keeps VAT, PVC, UPN, SANS etc.).
+
+PHASE 2h (addition) – QUOTE / INVOICE DETAILS IN THE LIST
+- Click any quotation or invoice row (or its number, marked ▸) to open its details under the row: every section, item, quantity, unit price and amount, section totals and the total. Click again to close. The action buttons and the status control do not open it.
+
+PHASE 2h (addition) – PAYROLL, HR AND SARS DOCUMENTS
+1. Supabase > SQL Editor > New query: paste supabase/phase9.sql > Run (after phase8.sql).
+2. HR & Payroll > Employer: fill in company details (PAYE / SDL / UIF / COIDA numbers, address, director, bank). Used on all SARS documents.
+3. HR & Payroll > Employees: complete each record (names, ID, birth date, tax number, address, bank, leave days, retirement/medical, standing monthly items). Rows missing SARS data show a red warning.
+4. Payroll: new payroll gets pay date and each employee's standing items. "Items" button = extra earnings, allowances, reimbursements, fringe benefits, deductions. Payslip keeps your header/footer; now shows hours x rate, itemised earnings and deductions, company contributions, year to date and leave balance. Payslips can be e-mailed.
+5. Reports & SARS tab: payroll register, salary summary + EFT list, employee cost, overtime, annual summary, leave report, employee master list, EMP201, EMP501 (interim/annual), IRP5 / IT3(a) (one or all), UIF, SDL, PAYE, COIDA/Rand Mutual earnings declaration, employment contract (BCEA s29), certificate of service (s42).
+   Open document > Edit > Save (kept under "Saved documents") > Print / Save as PDF > E-mail > Export CSV. "Refresh from payroll" rebuilds from current payroll.
+NOTE: submissions to SARS (EMP201, EMP501, IRP5) are still filed on SARS eFiling / e@syFile. ETI and PRN are entered manually. Finalise payrolls before using documents officially. PAYE on bonuses uses simple annualisation.
+
+PHASE 2h (addition) – OVERTIME, DEDUCTIONS, JOB COST SHEETS, PURCHASING, OLD ESTIMATES, BANK MATCHING
+SQL (own new Supabase query, after phase9): supabase/phase10.sql
+1. OLD ESTIMATIONS: Steel Costing > button "Load old estimations (16)" adds Q2026-001 … Q2026-016 with all materials, galvanising, labour and markups (totals agree with the old PDFs to within a few rand). Click once; the button disappears when they are all there. They are normal editable estimates.
+2. TIMESHEET OVERTIME: HR > Timesheets. Enter hours worked. Weekday overtime goes in the "Overtime hours" column (1.5x). Saturday = 1.5x, Sunday = 2x, public holiday = 2x, detected from the date (public holidays list in Payroll settings, 2026/27 loaded). Choose the project per day if you want labour costed to a job. In Payroll use "Fill hours + overtime from timesheets" (also done automatically when a payroll is created). The payslip shows Overtime hours, rate and amount per multiplier.
+   Hourly rate for overtime: hourly staff = rate; monthly = salary x 12 / (52 x hours per week); daily = day rate / hours per day (set hours/days per week on the employee).
+3. DEDUCTIONS: HR > Deductions: loans, salary advances, equipment, damage recovery, union, other; fixed or % of gross; recurring or one-time; loans stop when recovered. Added automatically to each new payroll, shown on the payslip, history written when the payroll is finalised. Reports & SARS > Deductions report and Loan & advance balances. Medical aid and pension/provident stay on the employee record.
+4. JOB COST SHEET: Job Costing > open a project. The sheet fills itself from the project's estimate (material quantities and costs, galvanising, labour hours and rates, transport, consumables, equipment, subcontractors, markup). Edit, add or delete lines. Shows Budget vs Actual vs Committed (open purchase orders) vs Variance per cost type. Tab "Estimated vs actual": per project, quotation, job or client with profit / loss.
+5. PURCHASING (new tab): purchase orders per supplier and project, "Fill from project cost sheet", print / e-mail, status Draft > Ordered > Received > Paid. Open POs count as committed cost. Payroll: "Allocate labour to projects" books each employee's timesheet labour (incl. overtime) to the project chosen on the timesheet.
+6. BANK: Bank Inbox now shows connection status, last sync, imported / unmatched / warnings, and matches payments to invoices (client + exact amount), purchase orders and payroll net pay. Matched items are posted automatically (switch on the status card) and the invoice / PO is marked paid. Unmatched items wait in "To review". The Dashboard has a Bank connection card.
+   IMPORTANT: the bank feed only works after the Phase 2h bank steps above are done (phase8.sql, Google Apps Script in acc.dimem@gmail.com with a 5-minute trigger). Matching runs when someone opens the app (it is not a server job).

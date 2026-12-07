@@ -1,13 +1,13 @@
 // Role -> which tabs a user can see. The database (RLS in supabase/phase1.sql) enforces the same rules on the server,
 // so hiding a tab here is for convenience; the real protection is in Supabase.
-export const ALL_TABS = ["dashboard", "transactions", "quotes", "invoices", "statements", "clients", "reports", "projects", "steel", "contractors", "stock", "assets", "jobs", "jobcosting", "documents", "email", "hr", "branding", "users", "mywork"];
+export const ALL_TABS = ["dashboard", "transactions", "quotes", "invoices", "statements", "clients", "reports", "projects", "steel", "contractors", "stock", "assets", "jobs", "jobcosting", "purchasing", "documents", "email", "bank", "hr", "branding", "users", "mywork"];
 
-const FINANCE = ["dashboard", "transactions", "quotes", "invoices", "statements", "clients", "reports", "projects", "contractors", "stock", "assets", "jobs", "jobcosting", "documents", "email", "hr"];
+const FINANCE = ["dashboard", "transactions", "quotes", "invoices", "statements", "clients", "reports", "projects", "contractors", "stock", "assets", "jobs", "jobcosting", "purchasing", "documents", "email", "bank", "hr"];
 
 const ROLE_TABS = {
   admin: ALL_TABS.filter(t => t !== "mywork"),
   finance_manager: FINANCE,
-  project_manager: ["quotes", "clients", "projects", "steel", "contractors", "stock", "assets", "jobs", "jobcosting", "documents", "email"],
+  project_manager: ["quotes", "clients", "projects", "steel", "contractors", "stock", "assets", "jobs", "jobcosting", "purchasing", "documents", "email"],
   estimator: ["quotes", "clients", "projects", "steel", "jobs", "documents", "email"],
 
   workshop_supervisor: ["projects", "jobs", "stock", "assets", "documents", "email"],
@@ -30,7 +30,9 @@ export function canEditModule(role, mod) {
   if (mod === "branding") return false; // admin only
   if (mod === "steel") return ["finance_manager", "project_manager", "estimator"].includes(r);
   if (mod === "contractors") return ["finance_manager", "project_manager"].includes(r);
+  if (mod === "purchasing") return ["finance_manager", "project_manager"].includes(r);
   if (mod === "jobcosting") return ["finance_manager", "project_manager"].includes(r);
+  if (mod === "bank") return r === "finance_manager";
   if (mod === "email") return r === "finance_manager";
   if (mod === "jobs") return ["finance_manager", "project_manager", "workshop_supervisor"].includes(r);
   if (mod === "documents") return ["finance_manager", "project_manager", "estimator", "workshop_supervisor"].includes(r);
