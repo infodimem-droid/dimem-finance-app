@@ -72,7 +72,7 @@ const keyOf = (type, p) => `${type}|${p.period || p.taxYear || p.year || ""}${p.
 
 const curPeriod = () => { const d = new Date(); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 
-export function ReportsTab({ employees, leave, runs, employer, settings, canEdit, onPrint, onSend, setMsg, userEmail }) {
+export function ReportsTab({ deds = [], hist = [], employees, leave, runs, employer, settings, canEdit, onPrint, onSend, setMsg, userEmail }) {
   const B = useBranding();
   const [slips, setSlips] = useState([]);
   const [saved, setSaved] = useState([]);
@@ -100,12 +100,12 @@ export function ReportsTab({ employees, leave, runs, employer, settings, canEdit
   useEffect(() => { loadAll(); }, [runs.length]);
   useEffect(() => { if (!employeeId && employees.length) setEmployeeId(employees[0].id); }, [employees]);
 
-  const ctx = useMemo(() => ({ employer: employer || {}, branding: B, employees, leave, runs, slips, settings }), [employer, B, employees, leave, runs, slips, settings]);
+  const ctx = useMemo(() => ({ employer: employer || {}, branding: B, employees, leave, runs, slips, settings, deds, hist }), [employer, B, employees, leave, runs, slips, settings, deds, hist]);
   const entry = DOC_TYPES[group].docs.find(d => d[0] === type) || DOC_TYPES[group].docs[0];
   const pk = entry[2];
   const needs = { month: pk === "month" || (pk === "month-or-year" && mode === "month"), year: ["year", "year+emp", "year+half"].includes(pk) || (pk === "month-or-year" && mode === "year"), calyear: pk === "calyear", emp: ["emp", "year+emp"].includes(pk), half: pk === "year+half" };
   const params = { period: needs.month ? period : undefined, taxYear: needs.year ? Number(taxYear) : undefined, year: needs.calyear ? Number(year) : undefined, employeeId: needs.emp ? employeeId : undefined, half: needs.half ? half : undefined, mode: pk === "month-or-year" ? mode : undefined };
-  if (type === "cost") { params.period = mode === "month" ? period : undefined; params.taxYear = mode === "year" ? Number(taxYear) : undefined; }
+  if (pk === "month-or-year") { params.period = mode === "month" ? period : undefined; params.taxYear = mode === "year" ? Number(taxYear) : undefined; }
   const key = keyOf(type, params);
 
   function build() {

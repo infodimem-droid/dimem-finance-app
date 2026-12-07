@@ -12,7 +12,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 export const DOC_TYPES = {
   payroll: { label: "Payroll reports", docs: [
     ["register", "Payroll register", "month"], ["salary", "Salary summary & EFT list", "month"], ["cost", "Employee cost report", "month-or-year"],
-    ["overtime", "Overtime report", "year"], ["annual", "Annual payroll summary", "year"], ["leave", "Leave report", "calyear"], ["master", "Employee master list", "none"] ] },
+    ["overtime", "Overtime report", "year"], ["annual", "Annual payroll summary", "year"], ["deductions", "Deductions report", "month-or-year"], ["loans", "Loan & advance balances", "none"], ["leave", "Leave report", "calyear"], ["master", "Employee master list", "none"] ] },
   sars: { label: "SARS & statutory", docs: [
     ["emp201", "EMP201 monthly declaration", "month"], ["emp501", "EMP501 reconciliation", "year+half"], ["irp5", "IRP5 / IT3(a) tax certificate", "year+emp"],
     ["irp5all", "All tax certificates for a tax year", "year"], ["uif", "UIF declaration report (UI-19)", "month"], ["sdl", "SDL report", "month"], ["paye", "PAYE report", "month"],
@@ -120,6 +120,21 @@ export function leaveReport(ctx, { year }) {
 export function masterList(ctx) {
   const rows = ctx.employees.map(e => ({ code: e.code || "", name: e.full_name, id: idText(e), tax: e.tax_number || "", job: e.job_title || "", cat: e.category || "", start: e.start_date || "", end: e.end_date || "", status: e.status, pay: e.pay_type === "monthly" ? "Monthly" : e.pay_type === "daily" ? "Daily" : "Hourly", rate: e.rate, phone: e.phone || "", bank: [e.bank_name, e.bank_account].filter(Boolean).join(" ") }));
   return base("master", "Employee master list", `As at ${fmtDate(today())}`, [employerBlock(ctx), table(null, [T("code", "Emp no."), T("name", "Name"), T("id", "ID / passport"), T("tax", "Tax no."), T("job", "Job title"), T("cat", "Category"), T("start", "Engaged"), T("end", "Terminated"), T("status", "Status"), T("pay", "Paid"), M("rate", "Rate"), T("phone", "Phone"), T("bank", "Bank / account")], rows, null)], { wide: true });
+}
+
+export function deductionReport(ctx, { period, taxYear }) {
+  const periods = period ? [period] : taxYearPeriods(taxYear);
+  const slips = slipsFor(ctx, periods);
+  const sumItems = (L, codes) => round2(L.reduce((s, x) => s + (x.items || []).filter(i => i.kind === "deduction" && (codes ? codes.includes(i.code) : !["loan", "advance", "equipment", "damage", "union"].includes(i.code))).reduce((a, i) => a + n(i.amount), 0), 0));
+  const rows = byEmployee(ctx, slips).map(g => { const L = g.list; const r = { code: g.emp.code || "", name: g.name, paye: sumOf(L, "paye"), uif: sumOf(L, "uif_emp"), ret: sumOf(L, "ret_ee"), med: sumOf(L, "med_ee"), loan: sumItems(L, ["loan"]), adv: sumItems(L, ["advance"]), equip: sumItems(L, ["equipment"]), dmg: sumItems(L, ["damage"]), union: sumItems(L, ["union"]), other: round2(sumItems(L) + sumOf(L, "other_deductions")) }; r.total = round2(r.paye + r.uif + r.ret + r.med + r.loan + r.adv + r.equip + r.dmg + r.union + r.other); return r; });
+  const keys = ["paye", "uif", "ret", "med", "loan", "adv", "equip", "dmg", "union", "other", "total"];
+  return base("deductions", "Deductions report", period ? periodLabel(period) : `Tax year ${taxYear}: ${taxYearLabel(taxYear)}`, [employerBlock(ctx),
+    table(null, [T("code", "Emp no."), T("name", "Employee"), M("paye", "PAYE"), M("uif", "UIF"), M("ret", "Pension / provident / RA"), M("med", "Medical aid"), M("loan", "Loan repayments"), M("adv", "Salary advances"), M("equip", "Equipment"), M("dmg", "Damage recovery"), M("union", "Union"), M("other", "Other"), M("total", "Total deductions")], rows, { label: "TOTAL", sum: keys }, draftNote(ctx, periods))], { wide: true });
+}
+export function loanBalances(ctx) {
+  const deds = ctx.deds || [], hist = ctx.hist || [];
+  const rows = deds.filter(d => n(d.total_owed) > 0).map(d => { const paid = round2(hist.filter(h => h.deduction_id === d.id).reduce((s, h) => s + n(h.amount), 0)); return { name: ctx.employees.find(e => e.id === d.employee_id)?.full_name || "", kind: d.kind, label: d.label, start: d.start_period, owed: n(d.total_owed), paid, bal: round2(n(d.total_owed) - paid), status: d.status }; });
+  return base("loans", "Loans, advances and recoveries – balances", `As at ${fmtDate(today())}`, [employerBlock(ctx), table(null, [T("name", "Employee"), T("kind", "Type"), T("label", "Description"), T("start", "From"), M("owed", "Total owed"), M("paid", "Recovered"), M("bal", "Balance"), T("status", "Status")], rows, { label: "TOTAL", sum: ["owed", "paid", "bal"] })]);
 }
 
 // ---------- SARS / statutory ----------
@@ -244,7 +259,7 @@ export function certificateOfService(ctx, { employeeId }) {
     sign("Employer signature", "Date")]);
 }
 
-export const BUILDERS = { register: payrollRegister, salary: salarySummary, cost: employeeCost, overtime: overtimeReport, annual: annualSummary, leave: leaveReport, master: masterList, emp201, emp501, irp5: taxCertificate, uif: uifReport, sdl: sdlReport, paye: payeReport, coida: coidaDeclaration, contract: employmentContract, service: certificateOfService };
+export const BUILDERS = { register: payrollRegister, salary: salarySummary, cost: employeeCost, overtime: overtimeReport, annual: annualSummary, leave: leaveReport, master: masterList, deductions: deductionReport, loans: loanBalances, emp201, emp501, irp5: taxCertificate, uif: uifReport, sdl: sdlReport, paye: payeReport, coida: coidaDeclaration, contract: employmentContract, service: certificateOfService };
 
 // recompute totals and calculated columns after the user edits a table
 export function recalcModel(m) {

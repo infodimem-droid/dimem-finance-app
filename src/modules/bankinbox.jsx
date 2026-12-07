@@ -2,13 +2,18 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { supabase } from "../supabaseClient";
 import { COLORS, Card, SectionTitle, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO } from "../ui.jsx";
 import { parseBankEmail, appsScript } from "../bankParse.js";
+import { matchBank } from "./bankmatch.js";
 import { AllocPicker, allocComplete, AllocBadge, postTransaction, OVERHEAD } from "./alloc.jsx";
 
-export function BankInboxModule({ projects, quotes, invoices, userEmail, catsIncome, catsExpense, reloadCategories, reloadTransactions, canEdit }) {
+export function BankInboxModule({ onInvoicePaid, projects, quotes, invoices, userEmail, catsIncome, catsExpense, reloadCategories, reloadTransactions, canEdit }) {
   const [rows, setRows] = useState([]);
   const [rules, setRules] = useState([]);
   const [token, setToken] = useState("");
   const [lastRecv, setLastRecv] = useState(null);
+  const [autoMatch, setAutoMatch] = useState(true);
+  const [lastErr, setLastErr] = useState("");
+  const [pos, setPos] = useState([]);
+  const [pay, setPay] = useState([]);
   const [view, setView] = useState("pending");
   const [edits, setEdits] = useState({});
   const [msg, setMsg] = useState("");
@@ -23,7 +28,11 @@ export function BankInboxModule({ projects, quotes, invoices, userEmail, catsInc
       supabase.from("bank_ingest").select("*").limit(1),
     ]);
     setRows(a.data || []); setRules(b.data || []);
-    if (c.data && c.data[0]) { setToken(c.data[0].token); setLastRecv(c.data[0].last_received); }
+    if (c.data && c.data[0]) { setToken(c.data[0].token); setLastRecv(c.data[0].last_received); setAutoMatch(c.data[0].auto_match !== false); setLastErr(c.data[0].last_error || ""); }
+    const [p, s, ru, em] = await Promise.all([supabase.from("purchase_orders").select("id,number,supplier,project_id,project_name,status,total"), supabase.from("payslips").select("id,employee_id,employee_name,net,run_id"), supabase.from("payroll_runs").select("id,period,status"), Promise.resolve(null)]);
+    setPos(p.data || []);
+    const runs = Object.fromEntries((ru.data || []).filter(x => x.status === "final").map(x => [x.id, x.period]));
+    setPay((s.data || []).filter(x => runs[x.run_id]).map(x => ({ ...x, period: runs[x.run_id] })));
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -32,24 +41,27 @@ export function BankInboxModule({ projects, quotes, invoices, userEmail, catsInc
   const setE = (r, k, v) => setEdits(e => ({ ...e, [r.id]: { ...(e[r.id] || {}), [k]: v } }));
   const catsFor = t => (t === "income" ? catsIncome : catsExpense);
 
-  async function post(r, remember) {
+  async function post(r, remember, over) {
     const type = val(r, "direction"), amount = parseFloat(val(r, "amount")), date = val(r, "tx_date") || todayISO();
-    const category = edits[r.id]?.category ?? (r.suggested_category || "");
+    const category = over?.category ?? edits[r.id]?.category ?? (r.suggested_category || "");
     const description = val(r, "description");
     if (!["income", "expense"].includes(type)) return flash("Choose whether this is Income or Expense first.");
     if (!(amount > 0)) return flash("Enter the amount first.");
     if (!category) return flash("Choose a category first.");
-    const alloc = edits[r.id]?.alloc !== undefined ? edits[r.id].alloc : (r.alloc_type ? { type: r.alloc_type, id: r.alloc_id, label: r.alloc_label } : null);
+    const alloc = over && over.alloc !== undefined ? over.alloc : edits[r.id]?.alloc !== undefined ? edits[r.id].alloc : (r.alloc_type ? { type: r.alloc_type, id: r.alloc_id, label: r.alloc_label } : null);
     if (type === "expense" && !allocComplete(alloc)) return flash("Choose the project, quotation, invoice or job card this expense belongs to (or General overhead).");
     const { data, error, jobCostError } = await postTransaction({ date, type, method: "bank", category, description, amount }, allocComplete(alloc) ? alloc : null, { projects, quotes, invoices }, userEmail);
     if (error) return flash("Could not post: " + error.message);
     if (jobCostError) flash("Posted, but the job cost line failed: " + jobCostError.message);
-    await supabase.from("bank_inbox").update({ status: "posted", posted_tx: String(data?.id ?? ""), direction: type, amount, tx_date: date, description, suggested_category: category, alloc_type: alloc?.type || null, alloc_id: alloc?.id ? String(alloc.id) : null, alloc_label: alloc?.label || null }).eq("id", r.id);
+    await supabase.from("bank_inbox").update({ status: "posted", posted_tx: String(data?.id ?? ""), direction: type, amount, tx_date: date, description, suggested_category: category, alloc_type: alloc?.type || null, alloc_id: alloc?.id ? String(alloc.id) : null, alloc_label: alloc?.label || null, match_type: over?.match?.type || null, match_id: over?.match?.id ? String(over.match.id) : null, match_label: over?.match?.label || null }).eq("id", r.id);
+    const mt = over?.match;
+    if (mt && mt.type === "invoice" && onInvoicePaid) await onInvoicePaid(mt.id, date);
+    if (mt && mt.type === "purchase_order") await supabase.from("purchase_orders").update({ status: "Paid", paid_tx: String(data?.id ?? "") }).eq("id", mt.id);
     if (remember && description) {
       const kw = description.trim();
       if (!rules.some(x => x.keyword.toLowerCase() === kw.toLowerCase())) await supabase.from("category_rules").insert({ keyword: kw, type, category, auto_post: false, alloc_type: alloc?.type === "overhead" ? "overhead" : null });
     }
-    flash("Posted to Transactions."); reloadTransactions && reloadTransactions(); load();
+    flash(over?.match ? `Posted and matched: ${over.match.label}.` : "Posted to Transactions."); reloadTransactions && reloadTransactions(); load();
   }
   async function reject(r) { await supabase.from("bank_inbox").update({ status: "rejected" }).eq("id", r.id); load(); }
   async function restore(r) { await supabase.from("bank_inbox").update({ status: "pending" }).eq("id", r.id); load(); }
@@ -76,6 +88,24 @@ export function BankInboxModule({ projects, quotes, invoices, userEmail, catsInc
     flash(n + " item(s) categorised from your rules."); load();
   }
 
+  const matchCtx = { invoices, pos, pay };
+  const matchOf = r => matchBank({ ...r, ...(edits[r.id] || {}) }, matchCtx);
+  const pickCat = (t, rx) => (catsFor(t).find(c => rx.test(c)) || catsFor(t)[0] || "");
+  const overFor = m => ({ match: m, alloc: m.alloc, category: m.type === "payroll" ? pickCat("expense", /payroll|wage|salar/i) : m.type === "purchase_order" ? pickCat("expense", /suppl|material|steel|hardware|stock|purchase/i) : pickCat("income", /sales|revenue|income|invoice|customer/i) });
+  const acceptMatch = (r, m) => post(r, false, overFor(m));
+  const autoBusy = React.useRef(false);
+  useEffect(() => {
+    if (!autoMatch || !canEdit || autoBusy.current) return;
+    const todo = rows.filter(r => r.status === "pending" && !r.possible_duplicate).map(r => [r, matchBank(r, matchCtx)]).filter(([r, m]) => m && m.confident && m.type !== "invoice_part" && (m.alloc || r.direction === "income"));
+    if (!todo.length) return;
+    autoBusy.current = true;
+    (async () => { for (const [r, m] of todo) await post(r, false, overFor(m)); autoBusy.current = false; })();
+  }, [rows, pos, pay, invoices.length, autoMatch]);
+  async function toggleAuto(v) { setAutoMatch(v); await supabase.from("bank_ingest").update({ auto_match: v }).eq("id", 1); }
+  const unmatched = rows.filter(r => r.status === "pending" && !matchBank(r, matchCtx)).length;
+  const warnings = rows.filter(r => r.status === "pending" && (!r.direction || !(Number(r.amount) > 0))).length;
+  const dups = rows.filter(r => r.status === "pending" && r.possible_duplicate).length;
+  const ageDays = lastRecv ? Math.floor((Date.now() - new Date(lastRecv).getTime()) / 86400000) : null;
   const shown = rows.filter(r => r.status === view);
   const pendingCount = rows.filter(r => r.status === "pending").length;
   const parsed = useMemo(() => (test.body || test.subject ? parseBankEmail(test.subject, test.body, new Date().toISOString()) : null), [test]);
@@ -86,6 +116,20 @@ export function BankInboxModule({ projects, quotes, invoices, userEmail, catsInc
   return (
     <div>
       <SectionTitle>Bank Inbox</SectionTitle>
+      <Card>
+        <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "center" }} data-testid="bank-status">
+          <div><div style={{ fontSize: 11, color: COLORS.textMute, textTransform: "uppercase" }}>Bank connection</div>
+            <Badge color={lastRecv == null ? COLORS.rust : ageDays > 7 ? COLORS.brass : COLORS.green}>{lastRecv == null ? "Not connected yet" : ageDays > 7 ? "No e-mail for " + ageDays + " days" : "Connected"}</Badge></div>
+          <div><div style={{ fontSize: 11, color: COLORS.textMute, textTransform: "uppercase" }}>Last synchronisation</div><b>{lastRecv ? new Date(lastRecv).toLocaleString() : "—"}</b></div>
+          <div><div style={{ fontSize: 11, color: COLORS.textMute, textTransform: "uppercase" }}>Imported transactions</div><b>{rows.length}</b> <small style={{ color: COLORS.textMute }}>({rows.filter(r => r.status === "posted").length} posted)</small></div>
+          <div><div style={{ fontSize: 11, color: COLORS.textMute, textTransform: "uppercase" }}>Unmatched (to review)</div><b style={{ color: unmatched ? COLORS.rust : COLORS.green }}>{unmatched}</b></div>
+          <div><div style={{ fontSize: 11, color: COLORS.textMute, textTransform: "uppercase" }}>Warnings</div><b style={{ color: warnings || dups || lastErr ? COLORS.rust : COLORS.green }}>{warnings + dups + (lastErr ? 1 : 0)}</b></div>
+          {canEdit && <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={autoMatch} onChange={e => toggleAuto(e.target.checked)} />Post automatically when a payment matches an invoice, purchase order or payroll</label>}
+        </div>
+        {(lastRecv == null || warnings > 0 || dups > 0 || lastErr) && <div style={{ fontSize: 12, color: COLORS.textMute, marginTop: 8 }}>
+          {lastRecv == null && "No bank e-mail has reached the app yet. Open “Setup / test”, install the mailbox script, and run it once. "}
+          {warnings > 0 && `${warnings} line(s) were not fully understood (type or amount missing) – complete them below. `}{dups > 0 && `${dups} possible duplicate(s). `}{lastErr && `Last error: ${lastErr}`}</div>}
+      </Card>
       {msg && <div style={{ background: COLORS.warnSoft, color: COLORS.textMain, padding: "8px 12px", borderRadius: 6, marginBottom: 12 }}>{msg}</div>}
       <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap", alignItems: "center" }}>
         {[["pending", `To review (${pendingCount})`], ["posted", "Posted"], ["rejected", "Ignored"], ["rules", "Category rules"], ["setup", "Setup / test"]].map(([k, l]) => (
@@ -113,7 +157,9 @@ export function BankInboxModule({ projects, quotes, invoices, userEmail, catsInc
                             <option value="">Choose…</option><option value="income">Income</option><option value="expense">Expense</option></select>
                         ) : <Badge color={t === "income" ? COLORS.green : COLORS.rust}>{t || "?"}</Badge>}</Td>
                         <Td>{view === "pending" && canEdit ? <input className="ledger-input" style={{ ...inputStyle, minWidth: 180 }} value={val(r, "description")} onChange={e => setE(r, "description", e.target.value)} /> : r.description}
-                          {r.possible_duplicate && <div><Badge color={COLORS.rust}>possible duplicate</Badge></div>}</Td>
+                          {r.possible_duplicate && <div><Badge color={COLORS.rust}>possible duplicate</Badge></div>}
+                          {view === "pending" && (() => { const m = matchOf(r); return m ? <div style={{ marginTop: 4, fontSize: 11, color: COLORS.green }}>✓ Matches: {m.label} {canEdit && m.type !== "invoice_part" && (m.alloc || m.type === "invoice") && <a href="#m" data-testid="accept-match" onClick={e => { e.preventDefault(); acceptMatch(r, m); }} style={{ color: COLORS.brass, fontWeight: 700 }}>Accept match</a>}</div> : null; })()}
+                          {view === "posted" && r.match_label && <div style={{ marginTop: 4, fontSize: 11, color: COLORS.green }}>✓ {r.match_label}</div>}</Td>
                         <Td align="right">{view === "pending" && canEdit ? <input className="ledger-input" style={{ ...inputStyle, width: 110, textAlign: "right" }} value={val(r, "amount")} onChange={e => setE(r, "amount", e.target.value.replace(",", "."))} /> : fmtMoney(r.amount)}</Td>
                         <Td>{view === "pending" && canEdit ? (
                           <select className="ledger-input" style={{ ...inputStyle, width: 160 }} value={cat} onChange={e => setE(r, "category", e.target.value)}>
@@ -198,5 +244,30 @@ export function BankInboxModule({ projects, quotes, invoices, userEmail, catsInc
         </div>
       )}
     </div>
+  );
+}
+
+
+// Small status card for the dashboard
+export function BankStatusCard({ setTab }) {
+  const [s, setS] = useState(null);
+  useEffect(() => { (async () => {
+    const [a, b] = await Promise.all([supabase.from("bank_ingest").select("*").limit(1), supabase.from("bank_inbox").select("status,direction,amount,possible_duplicate").limit(2000)]);
+    if (a.error || !a.data?.[0]) return setS({ off: true });
+    const rows = b.data || [];
+    setS({ last: a.data[0].last_received, err: a.data[0].last_error, total: rows.length, pending: rows.filter(r => r.status === "pending").length, warn: rows.filter(r => r.status === "pending" && (!r.direction || !(Number(r.amount) > 0) || r.possible_duplicate)).length });
+  })().catch(() => {}); }, []);
+  if (!s) return null;
+  const age = s.last ? Math.floor((Date.now() - new Date(s.last).getTime()) / 86400000) : null;
+  const st = s.off ? ["Not set up", COLORS.rust] : s.last == null ? ["No e-mail received yet", COLORS.rust] : age > 7 ? [`No e-mail for ${age} days`, COLORS.brass] : ["Connected", COLORS.green];
+  return (
+    <Card>
+      <SectionTitle right={<Button variant="secondary" onClick={() => setTab && setTab("bank")}>Open Bank Inbox</Button>}>Bank connection</SectionTitle>
+      <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center", fontSize: 13 }}>
+        <Badge color={st[1]}>{st[0]}</Badge>
+        <span>Last sync: <b>{s.last ? new Date(s.last).toLocaleString() : "—"}</b></span>
+        {!s.off && <><span>Imported: <b>{s.total}</b></span><span>Unmatched / to review: <b style={{ color: s.pending ? COLORS.rust : COLORS.green }}>{s.pending}</b></span><span>Warnings: <b style={{ color: s.warn || s.err ? COLORS.rust : COLORS.green }}>{s.warn + (s.err ? 1 : 0)}</b></span></>}
+      </div>
+    </Card>
   );
 }

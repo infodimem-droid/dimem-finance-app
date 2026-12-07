@@ -5,9 +5,6 @@ import {
   ResponsiveContainer, Legend
 } from "recharts";
 import { supabase } from './supabaseClient';
-import { BankInboxModule } from "./modules/bankinbox.jsx";
-import { AllocPicker, allocComplete, AllocBadge, postTransaction, allocateExisting, bulkAllocate, bulkCategory, OVERHEAD } from "./modules/alloc.jsx";
-import { BankBalanceCard, bankBalanceFor } from "./modules/bankbalance.jsx";
 import SteelModule, { SteelQuoteDoc, SteelBreakdownDoc } from './modules/steel.jsx';
 import ContractorsModule from './modules/contractors.jsx';
 import StockModule, { StockListDoc } from './modules/stock.jsx';
@@ -21,12 +18,11 @@ import JobCostingModule, { ProjectReportDoc } from './modules/jobcosting.jsx';
 import EmailTab, { EmailDialog, DEFAULT_TEMPLATES, elementToPdf } from './modules/email.jsx';
 import ProjectBoard from './modules/projectboard.jsx';
 import ProjectsModule from './modules/projects.jsx';
-import { PayDocsPrint } from './modules/paydocs.jsx';
 import HRModule, { PayslipDoc, PayrollSummaryDoc, TimesheetDoc } from './modules/hr.jsx';
 import { BrandingContext, useBranding, BrandingTab, cacheLogo, cachedLogo } from './branding.jsx';
 import { DEFAULT_BRANDING } from './defaultBranding.js';
 import { tabsForRole, canEditModule, normaliseRole } from './roles.js';
-import { FilterBar, EMPTY_FILTER, applyFilter, getTheme, setTheme, toNum, fmtQtyShown, sentenceCase, COLORS, uid, fmtMoney, todayISO, Card, SectionTitle, StatBlock, Button, Label, inputStyle } from './ui.jsx';
+import { FilterBar, EMPTY_FILTER, applyFilter, getTheme, setTheme, toNum, fmtQtyShown, COLORS, uid, fmtMoney, todayISO, Card, SectionTitle, StatBlock, Button, Label, inputStyle } from './ui.jsx';
 // ---------- Design tokens ----------
 
 const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');`;
@@ -82,8 +78,6 @@ const [authChecked, setAuthChecked] = useState(false);
   const [vatRegistered, setVatRegistered] = useState(false);
   const [vatRate, setVatRate] = useState(15);
   const [vatNumber, setVatNumber] = useState("");
-  const [openingBalance, setOpeningBalance] = useState(0);
-  const [openingDate, setOpeningDate] = useState("");
 
   // Check for an existing Supabase session, and keep it in sync as it changes
   useEffect(() => {
@@ -94,7 +88,7 @@ const [authChecked, setAuthChecked] = useState(false);
         fetchUserRole(session.user.id);
         fetchClients();
         fetchProjects();
-        fetchTemplates(); fetchCustomCats();
+        fetchTemplates();
         fetchBranding();
         fetchTransactions();
         fetchQuotes();
@@ -111,7 +105,7 @@ const [authChecked, setAuthChecked] = useState(false);
         fetchUserRole(session.user.id);
         fetchClients();
         fetchProjects();
-        fetchTemplates(); fetchCustomCats();
+        fetchTemplates();
         fetchBranding();
         fetchTransactions();
         fetchQuotes();
@@ -161,13 +155,6 @@ const [authChecked, setAuthChecked] = useState(false);
     setSaveError(null); await fetchBranding();
   }
 
-  const [customCats, setCustomCats] = useState([]);
-  async function fetchCustomCats() {
-    const { data } = await supabase.from("custom_categories").select("*").order("name");
-    setCustomCats(data || []);
-  }
-  const catsIncome = [...CATEGORIES_INCOME, ...customCats.filter(c => c.type === "income").map(c => c.name)];
-  const catsExpense = [...CATEGORIES_EXPENSE, ...customCats.filter(c => c.type === "expense").map(c => c.name)];
   async function fetchTemplates() {
     const { data } = await supabase.from('email_templates').select('*');
     const m = {}; (data || []).forEach(t => { m[t.kind] = { subject: t.subject, body: t.body }; }); setTemplates(m);
@@ -222,8 +209,6 @@ const [authChecked, setAuthChecked] = useState(false);
       setVatRegistered(data.vat_registered);
       setVatRate(data.vat_rate);
       setVatNumber(data.vat_number || "");
-      setOpeningBalance(Number(data.opening_balance) || 0);
-      setOpeningDate(data.opening_date || "");
     }
   }
 
@@ -308,15 +293,9 @@ const [authChecked, setAuthChecked] = useState(false);
   }, [printTarget]);
 
   async function addTransaction(t) {
-    // Expenses recorded without a chosen job (e.g. payroll runs) count as general overhead.
-    const alloc = t.alloc !== undefined ? t.alloc : (t.type === "expense" ? OVERHEAD : null);
-    const res = await postTransaction({ date: t.date, type: t.type, method: t.method, category: t.category, description: t.description || "", amount: t.amount }, alloc, { projects, quotes, invoices }, userEmail);
-    if (!res.error) fetchTransactions(); else setNotice("Could not save: " + res.error.message);
-    if (res.jobCostError) setNotice("Saved, but the job cost line failed: " + res.jobCostError.message);
-  }
-  async function allocateTransaction(tx, alloc) {
-    const res = await allocateExisting(tx, alloc, { projects, quotes, invoices }, userEmail);
-    if (res.error) setNotice("Could not allocate: " + res.error.message); else fetchTransactions();
+    const cleaned = { date: t.date, type: t.type, method: t.method, category: t.category, description: t.description || "", amount: t.amount };
+    const { error } = await supabase.from('transactions').insert(cleaned);
+    if (!error) fetchTransactions();
   }
   async function addClient(clientObj) {
     const name = (clientObj.name || "").trim();
@@ -364,7 +343,7 @@ const [authChecked, setAuthChecked] = useState(false);
   }
   async function deleteTransaction(id) {
     const { error } = await supabase.from('transactions').delete().eq('id', id);
-    if (!error) { await supabase.from('job_costs').delete().eq('source_tx', String(id)); fetchTransactions(); }
+    if (!error) fetchTransactions();
   }
   async function addInvoice(inv) {
     const reference = generateReference("INV", invoices);
@@ -406,7 +385,7 @@ const [authChecked, setAuthChecked] = useState(false);
     const valid = new Date(); valid.setDate(valid.getDate() + (Number(q.validDays) || 30));
     const existing = clients.find(c => c.name === q.client);
     const clientInfo = existing ? { name: existing.name, reg: existing.reg, vat: existing.vat, address: existing.address, contact: existing.contact, phone: existing.phone, email: existing.email } : { name: q.client, address: q.clientAddress || "" };
-    const { error } = await supabase.from('quotes').insert({ reference, client_name: q.client, client_info: clientInfo, project: q.project, issue_date: today, valid_until: valid.toISOString().slice(0, 10), status: "draft", items: q.items.map(it => ({ id: uid(), ...it })), layout: "detailed", amount: q.amount, estimate_id: q.estimateId || null, project_id: q.projectId || null });
+    const { error } = await supabase.from('quotes').insert({ reference, client_name: q.client, client_info: clientInfo, project: q.project, issue_date: today, valid_until: valid.toISOString().slice(0, 10), status: "draft", items: q.items.map(it => ({ id: uid(), ...it })), layout: "sections", amount: q.amount, estimate_id: q.estimateId || null, project_id: q.projectId || null });
     if (error) return null;
     fetchQuotes();
     return reference;
@@ -472,8 +451,6 @@ const [authChecked, setAuthChecked] = useState(false);
             setImportError("No valid rows found. Expected columns: date, type, category, description, amount.");
             return;
           }
-          const seen = {}; transactions.forEach(t => { const k = [t.date, t.type, Number(t.amount).toFixed(2), String(t.description || "").trim().toLowerCase()].join("|"); seen[k] = (seen[k] || 0) + 1; });
-          rows.forEach(r => { const k = [r.date, r.type, Number(r.amount).toFixed(2), String(r.description || "").trim().toLowerCase()].join("|"); if (seen[k] > 0) { seen[k]--; r.dup = true; } });
           setImportPreview(rows);
         } catch (err) {
           setImportError("Couldn't read that file. Check it has date, type, category, description, amount columns.");
@@ -503,26 +480,11 @@ const [authChecked, setAuthChecked] = useState(false);
   }
 
   async function confirmImport() {
-    const fresh = importPreview.filter(r => !r.dup);
-    const rows = fresh.map(r => ({ date: r.date, type: r.type, method: r.method === "cash" ? "cash" : "bank", category: r.category, description: r.description || "", amount: r.amount }));
-    setImportError(null); setNotice("Importing " + rows.length + " transactions…");
-    for (let i = 0; i < rows.length; i += 300) {
-      const { error } = await supabase.from('transactions').insert(rows.slice(i, i + 300));
-      if (error) { setImportError("Import stopped after " + i + " rows: " + error.message); setNotice(null); await fetchTransactions(); return; }
-    }
-    // categories that are new to the app are added to the lists so they can be picked and renamed later
-    const known = { income: new Set(catsIncome), expense: new Set(catsExpense) };
-    const add = []; fresh.forEach(r => { if (r.category && !known[r.type].has(r.category)) { known[r.type].add(r.category); add.push({ type: r.type, name: r.category }); } });
-    if (add.length) { await supabase.from('custom_categories').insert(add); await fetchCustomCats(); }
+    const rows = importPreview.map(r => ({ date: r.date, type: r.type, method: r.method === "cash" ? "cash" : "bank", category: r.category, description: r.description || "", amount: r.amount }));
+    const { error } = await supabase.from('transactions').insert(rows);
+    if (error) { setImportError("Import failed: " + error.message); return; }
     await fetchTransactions();
     setImportPreview(null);
-    setNotice(rows.length + " transactions imported" + (add.length ? ", " + add.length + " new categories added" : "") + (importPreview.length - rows.length ? ", " + (importPreview.length - rows.length) + " skipped because they are already in the app" : "") + ".");
-  }
-  async function bulkSetCategory(txs, category) {
-    const r = await bulkCategory(txs, category); if (r.error) setNotice("Could not change category: " + r.error.message); else { await fetchTransactions(); setNotice(txs.length + " transactions set to " + category + "."); }
-  }
-  async function bulkSetAllocation(txs, alloc) {
-    const r = await bulkAllocate(txs, alloc, { projects, quotes, invoices }, userEmail); if (r.error) setNotice("Could not allocate: " + r.error.message); else { await fetchTransactions(); setNotice(txs.length + " transactions allocated."); }
   }
 
   const tabs = [
@@ -542,7 +504,6 @@ const [authChecked, setAuthChecked] = useState(false);
     { id: "jobcosting", label: "Job Costing" },
     { id: "documents", label: "Documents" },
     { id: "email", label: "Email" },
-    { id: "bank", label: "Bank Inbox" },
     { id: "mywork", label: "My Work" },
     { id: "hr", label: "HR & Payroll" },
     { id: "branding", label: "Branding" },
@@ -596,9 +557,9 @@ if (!authChecked) return null;
         {!loaded ? null : !visibleTabs.some(t => t.id === tab) ? (
           <Card>You do not have access to this section.</Card>
         ) : tab === "dashboard" ? (
-          <Dashboard openingBalance={openingBalance} openingDate={openingDate} projects={projects} quotes={quotes} allowedTabs={allowedTabs} setTab={setTab} canSee={id => allowedTabs.includes(id)} transactions={transactions} invoices={invoices} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} onUpdateSettings={updateCompanySettings} />
+          <Dashboard projects={projects} quotes={quotes} allowedTabs={allowedTabs} setTab={setTab} canSee={id => allowedTabs.includes(id)} transactions={transactions} invoices={invoices} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} onUpdateSettings={updateCompanySettings} />
         ) : tab === "transactions" ? (
-          <TransactionsTab openingBalance={openingBalance} openingDate={openingDate} onUpdateSettings={updateCompanySettings} bulkSetCategory={bulkSetCategory} bulkSetAllocation={bulkSetAllocation} catsIncome={catsIncome} catsExpense={catsExpense} projects={projects} quotes={quotes} invoices={invoices} allocateTransaction={allocateTransaction}
+          <TransactionsTab
             transactions={transactions}
             addTransaction={addTransaction}
             deleteTransaction={deleteTransaction}
@@ -623,13 +584,11 @@ if (!authChecked) return null;
         ) : tab === "steel" ? (
           <SteelModule clients={clients} reloadProjects={fetchProjects} vatRegistered={vatRegistered} vatRate={vatRate} onPrint={setPrintTarget} onCreateQuote={createQuoteFromEstimate} projects={projects} canEdit={canEditModule(userRole, "steel")} />
         ) : tab === "hr" ? (
-          <HRModule canEdit={canEditModule(userRole, "hr")} addTransaction={addTransaction} onPrint={setPrintTarget} onSend={openEmail} userEmail={userEmail} />
+          <HRModule canEdit={canEditModule(userRole, "hr")} addTransaction={addTransaction} onPrint={setPrintTarget} />
         ) : tab === "branding" ? (
           <BrandingTab key={branding.id || "default"} branding={branding} onSave={saveBranding} canEdit={canEditModule(userRole, "branding")} />
         ) : tab === "jobcosting" ? (
           <JobCostingModule projects={projects} quotes={quotes} invoices={invoices} canEdit={canEditModule(userRole, "jobcosting")} onPrint={setPrintTarget} onSend={openEmail} userEmail={userEmail} />
-        ) : tab === "bank" ? (
-          <BankInboxModule projects={projects} quotes={quotes} invoices={invoices} userEmail={userEmail} catsIncome={catsIncome} catsExpense={catsExpense} reloadCategories={fetchCustomCats} reloadTransactions={fetchTransactions} canEdit={canEditModule(userRole, "bank")} />
         ) : tab === "email" ? (
           <EmailTab templates={templates} reloadTemplates={fetchTemplates} canEdit={canEditModule(userRole, "email")} />
         ) : tab === "jobs" ? (
@@ -755,7 +714,6 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
       {target.type === "quote" && <QuoteDoc {...target.payload} vatRegistered={vatRegistered} vatRate={vatRate} />}
       {target.type === "clientStatement" && <ClientStatementDoc {...target.payload} />}
       {target.type === "payslip" && <PayslipDoc {...target.payload} />}
-      {target.type === "payDoc" && <PayDocsPrint {...target.payload} />}
       {target.type === "projectReport" && <ProjectReportDoc {...target.payload} />}
       {target.type === "jobCard" && <JobCardDoc {...target.payload} />}
       {target.type === "stockList" && <StockListDoc {...target.payload} />}
@@ -1082,42 +1040,6 @@ function groupSections(items) {
   return groups;
 }
 
-// Click-to-open details of a quotation / invoice: every line with its quantity and price.
-function DocDetails({ doc, kind, colSpan }) {
-  const items = (doc.items && doc.items.length) ? doc.items : [];
-  const groups = groupSections(items);
-  const total = computeItemsTotal(items);
-  const cell = { padding: "5px 8px" };
-  return (
-    <tr className="ledger-row-line" data-testid="doc-details">
-      <td colSpan={colSpan} style={{ padding: "4px 6px 14px 22px", background: COLORS.paperDark }}>
-        <div style={{ fontSize: 12, color: COLORS.textMute, margin: "6px 0" }}>
-          {kind === "quote" ? "Quotation" : "Invoice"} <b style={{ color: COLORS.textMain }}>{doc.reference}</b> · {doc.client}{doc.project ? " · " + doc.project : ""}{doc.quoteRef ? " · from quotation " + doc.quoteRef : ""}
-        </div>
-        {items.length === 0 ? <div style={{ fontSize: 13, color: COLORS.textMain }}>No line items saved (total {fmtMoney(doc.amount)}).</div> : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, color: COLORS.textMain }}>
-            <thead><tr style={{ color: COLORS.textMute, textAlign: "left" }}><th style={cell}>Description</th><th style={{ ...cell, textAlign: "right" }}>Qty</th><th style={{ ...cell, textAlign: "right" }}>Unit price</th><th style={{ ...cell, textAlign: "right" }}>Amount</th></tr></thead>
-            <tbody>
-              {groups.map((g, gi) => (
-                <React.Fragment key={g.id + gi}>
-                  {g.title !== null && <tr><td colSpan={4} style={{ ...cell, fontWeight: 700, borderTop: `1px solid ${COLORS.line}` }}>{g.title || "—"}</td></tr>}
-                  {g.rows.map(it => it.type === "note"
-                    ? <tr key={it.id}><td colSpan={4} style={{ ...cell, color: COLORS.textMute, whiteSpace: "pre-line" }}>{it.description}</td></tr>
-                    : <tr key={it.id} style={{ borderTop: `1px solid ${COLORS.line}` }}>
-                        <td style={cell}>{it.description || "—"}</td>
-                        <td style={{ ...cell, textAlign: "right" }} className="ledger-mono">{fmtQtyShown(it.quantity)}{it.unit ? " " + it.unit : ""}</td>
-                        <td style={{ ...cell, textAlign: "right" }} className="ledger-mono">{fmtMoney(toNum(it.unitPrice))}</td>
-                        <td style={{ ...cell, textAlign: "right" }} className="ledger-mono">{fmtMoney(toNum(it.quantity) * toNum(it.unitPrice))}</td></tr>)}
-                  {g.title !== null && <tr><td colSpan={3} style={{ ...cell, textAlign: "right", fontWeight: 600 }}>Section total</td><td style={{ ...cell, textAlign: "right", fontWeight: 600 }} className="ledger-mono">{fmtMoney(g.total)}</td></tr>}
-                </React.Fragment>))}
-              <tr style={{ borderTop: `2px solid ${COLORS.line}` }}><td colSpan={3} style={{ ...cell, textAlign: "right", fontWeight: 700 }}>Total of items (excl. VAT)</td><td style={{ ...cell, textAlign: "right", fontWeight: 700 }} className="ledger-mono">{fmtMoney(total)}</td></tr>
-            </tbody>
-          </table>)}
-      </td>
-    </tr>
-  );
-}
-
 function LineItemsEditor({ items, setItems, layout, setLayout }) {
   function updateItem(id, field, value) {
     setItems(items.map(it => it.id === id ? { ...it, [field]: value } : it));
@@ -1187,7 +1109,6 @@ function LineItemsEditor({ items, setItems, layout, setLayout }) {
           <Button type="button" variant="secondary" onClick={addItem}>+ Add item</Button>
           <Button type="button" variant="secondary" onClick={addSection}>+ Add section</Button>
           <Button type="button" variant="secondary" onClick={addNote}>+ Add note</Button>
-          <Button type="button" variant="secondary" onClick={() => setItems(items.map(it => ({ ...it, description: sentenceCase(it.description) })))} title="Changes DESCRIPTIONS TYPED IN CAPITALS to normal sentence case">Fix CAPITALS</Button>
         </div>
         <div className="ledger-mono" style={{ fontSize: 15, fontWeight: 700 }}>Total: {fmtMoney(total)}</div>
       </div>
@@ -1296,7 +1217,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
   );
 }
 // ---------- Dashboard ----------
-function Dashboard({ openingBalance, openingDate, projects, quotes, allowedTabs, transactions, invoices, vatRegistered, vatRate, vatNumber, onUpdateSettings, setTab, canSee }) {
+function Dashboard({ projects, quotes, allowedTabs, transactions, invoices, vatRegistered, vatRate, vatNumber, onUpdateSettings, setTab, canSee }) {
   const B = useBranding();
   const [vatForm, setVatForm] = useState({ vatRegistered, vatRate, vatNumber });
   const now = new Date();
@@ -1312,7 +1233,7 @@ function Dashboard({ openingBalance, openingDate, projects, quotes, allowedTabs,
   const net = income - expense;
 
   const cashBalance = transactions.filter(t => t.method === "cash").reduce((s, t) => s + (t.type === "income" ? Number(t.amount) : -Number(t.amount)), 0);
-  const bankBalance = bankBalanceFor(transactions, openingBalance, openingDate);
+  const bankBalance = transactions.filter(t => t.method === "bank").reduce((s, t) => s + (t.type === "income" ? Number(t.amount) : -Number(t.amount)), 0);
 
   const outstanding = invoices.filter(i => i.status !== "paid");
   const outstandingTotal = outstanding.reduce((s, i) => s + Number(i.amount), 0);
@@ -1343,7 +1264,7 @@ function Dashboard({ openingBalance, openingDate, projects, quotes, allowedTabs,
         {setTab && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>{quick.map(([t, l], i) => <Button key={t} variant={i === 1 ? "primary" : "secondary"} onClick={() => setTab(t)}>+ {l}</Button>)}</div>}
       </div>
       <ProjectBoard projects={projects} quotes={quotes} invoices={invoices} allowed={allowedTabs || []} setTab={setTab} />
-      <AlertsPanel transactions={transactions} invoices={invoices} quotes={quotes} allowed={allowedTabs || []} setTab={setTab} />
+      <AlertsPanel invoices={invoices} quotes={quotes} allowed={allowedTabs || []} setTab={setTab} />
       <Card>
         <SectionTitle>Company settings</SectionTitle>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
@@ -1412,52 +1333,29 @@ function Dashboard({ openingBalance, openingDate, projects, quotes, allowedTabs,
 }
 
 // ---------- Transactions Tab ----------
-function TransactionsTab({ openingBalance, openingDate, onUpdateSettings, bulkSetCategory, bulkSetAllocation, catsIncome, catsExpense, projects, quotes, invoices, allocateTransaction, transactions, addTransaction, deleteTransaction, fileInputRef, handleCSVFile, importPreview, setImportPreview, confirmImport, importError, setImportError }) {
+function TransactionsTab({ transactions, addTransaction, deleteTransaction, fileInputRef, handleCSVFile, importPreview, setImportPreview, confirmImport, importError, setImportError }) {
 const [form, setForm] = useState({ date: todayISO(), type: "income", method: "bank", category: CATEGORIES_INCOME[0], description: "", amount: "" });
   const [filterType, setFilterType] = useState("all");
   const [sortDesc, setSortDesc] = useState(true);
-  const [allocMsg, setAllocMsg] = useState("");
-  const [q, setQ] = useState("");
-  const [month, setMonth] = useState("");
-  const [page, setPage] = useState(0);
-  const [sel, setSel] = useState(() => new Set());
-  const [bulkCat, setBulkCat] = useState("");
-  const [bulkAlloc, setBulkAlloc] = useState(null);
-  const PAGE = 100;
-  const [editAlloc, setEditAlloc] = useState(null);
 
   function submit(e) {
     e.preventDefault();
     const amt = parseFloat(form.amount);
     if (!form.date || isNaN(amt) || amt <= 0) return;
-    if (form.type === "expense" && !allocComplete(form.alloc)) { setAllocMsg("Choose which project, quotation, invoice or job card this expense belongs to (or General overhead)."); return; }
-    setAllocMsg("");
-    addTransaction({ ...form, amount: amt, alloc: allocComplete(form.alloc) ? form.alloc : null });
-    setForm({ alloc: null, date: form.date, type: form.type, method: form.method, category: form.type === "income" ? CATEGORIES_INCOME[0] : CATEGORIES_EXPENSE[0], description: "", amount: "" });
+    addTransaction({ ...form, amount: amt });
+    setForm({ date: form.date, type: form.type, method: form.method, category: form.type === "income" ? CATEGORIES_INCOME[0] : CATEGORIES_EXPENSE[0], description: "", amount: "" });
   }
 
-  const categoryOptions = form.type === "income" ? catsIncome : catsExpense;
+  const categoryOptions = form.type === "income" ? CATEGORIES_INCOME : CATEGORIES_EXPENSE;
 
   const shown = useMemo(() => {
     let list = transactions;
-    if (filterType === "unallocated") list = list.filter(t => t.type === "expense" && !t.alloc_type);
-    else if (filterType !== "all") list = list.filter(t => t.type === filterType);
-    if (month) list = list.filter(t => String(t.date).startsWith(month));
-    if (q.trim()) { const w = q.trim().toLowerCase(); list = list.filter(t => `${t.description || ""} ${t.category || ""} ${t.alloc_label || ""} ${t.amount}`.toLowerCase().includes(w)); }
+    if (filterType !== "all") list = list.filter(t => t.type === filterType);
     return [...list].sort((a, b) => sortDesc ? new Date(b.date) - new Date(a.date) : new Date(a.date) - new Date(b.date));
-  }, [transactions, filterType, sortDesc, q, month]);
-  const months = useMemo(() => [...new Set(transactions.map(t => String(t.date).slice(0, 7)))].sort().reverse(), [transactions]);
-  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
-  const pageRows = shown.slice(page * PAGE, page * PAGE + PAGE);
-  useEffect(() => { setPage(0); }, [filterType, q, month, sortDesc]);
-  const selected = transactions.filter(t => sel.has(t.id));
-  const selTypes = [...new Set(selected.map(t => t.type))];
-  const bulkCats = selTypes.length === 1 ? (selTypes[0] === "income" ? catsIncome : catsExpense) : [...new Set([...catsIncome, ...catsExpense])];
-  const toggle = id => setSel(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  }, [transactions, filterType, sortDesc]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <BankBalanceCard transactions={transactions} openingBalance={openingBalance} openingDate={openingDate} onSave={onUpdateSettings} canEdit />
       <Card>
         <SectionTitle>Add a transaction</SectionTitle>
         <form onSubmit={submit} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end" }}>
@@ -1469,7 +1367,7 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
             <Label>Type</Label>
             <select value={form.type} onChange={e => {
               const type = e.target.value;
-              setForm({ ...form, type, alloc: null, category: type === "income" ? catsIncome[0] : catsExpense[0] });
+              setForm({ ...form, type, category: type === "income" ? CATEGORIES_INCOME[0] : CATEGORIES_EXPENSE[0] });
             }} style={inputStyle}>
               <option value="income">Income</option>
               <option value="expense">Expense</option>
@@ -1496,13 +1394,8 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
             <Label>Amount</Label>
             <input className="ledger-input" type="number" min="0" step="0.01" placeholder="0.00" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} style={inputStyle} required />
           </div>
-          <div style={{ flex: "1 1 320px" }}>
-            <Label>{form.type === "expense" ? "Allocate to (required)" : "Linked to (optional)"}</Label>
-            <AllocPicker value={form.alloc} onChange={a => setForm({ ...form, alloc: a })} ctx={{ projects, quotes, invoices }} allowNone={form.type === "income"} />
-          </div>
           <Button type="submit">Add entry</Button>
         </form>
-        {allocMsg && <div style={{ color: COLORS.rust, fontSize: 13, marginTop: 8 }}>{allocMsg}</div>}
       </Card>
 
       <Card>
@@ -1516,7 +1409,7 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
         {importError && <div style={{ color: COLORS.rust, fontSize: 13, marginTop: 8 }}>{importError}</div>}
         {importPreview && (
           <div style={{ marginTop: 14 }}>
-            <div style={{ fontSize: 13, color: COLORS.textMute, marginBottom: 8 }}>{importPreview.length} row(s) in the file ({importPreview.filter(r => r.dup).length} already in the app and will be skipped). Income {fmtMoney(importPreview.filter(r => !r.dup && r.type === "income").reduce((s, r) => s + r.amount, 0))} · Expenses {fmtMoney(importPreview.filter(r => !r.dup && r.type === "expense").reduce((s, r) => s + r.amount, 0))}:</div>
+            <div style={{ fontSize: 13, color: COLORS.textMute, marginBottom: 8 }}>{importPreview.length} row(s) ready to import:</div>
             <div style={{ maxHeight: 220, overflowY: "auto", border: `1px solid ${COLORS.line}`, borderRadius: 6 }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                 <tbody>
@@ -1533,7 +1426,7 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
               </table>
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-              <Button onClick={confirmImport}>Import {importPreview.filter(r => !r.dup).length} rows</Button>
+              <Button onClick={confirmImport}>Import {importPreview.length} rows</Button>
               <Button variant="secondary" onClick={() => { setImportPreview(null); setImportError(null); }}>Cancel</Button>
             </div>
           </div>
@@ -1543,32 +1436,15 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
       <Card>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <SectionTitle>All transactions ({shown.length})</SectionTitle>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input className="ledger-input" type="search" placeholder="Search description, category, job…" value={q} onChange={e => setQ(e.target.value)} style={{ ...inputStyle, width: 240 }} />
-            <select value={month} onChange={e => setMonth(e.target.value)} style={{ ...inputStyle, width: 130 }}>
-              <option value="">All months</option>{months.map(m => <option key={m} value={m}>{m}</option>)}
-            </select>
+          <div style={{ display: "flex", gap: 8 }}>
             <select value={filterType} onChange={e => setFilterType(e.target.value)} style={{ ...inputStyle, width: 140 }}>
               <option value="all">All types</option>
               <option value="income">Income only</option>
               <option value="expense">Expenses only</option>
-              <option value="unallocated">Expenses not allocated to a job</option>
             </select>
             <Button variant="secondary" onClick={() => setSortDesc(s => !s)}>{sortDesc ? "Newest first" : "Oldest first"}</Button>
           </div>
         </div>
-        {sel.size > 0 && (
-          <div data-testid="bulk-bar" style={{ marginTop: 10, padding: 10, border: `1px solid ${COLORS.brass}`, borderRadius: 6, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-            <b style={{ color: COLORS.textMain }}>{sel.size} selected</b>
-            <div><Label>Set category</Label>
-              <div style={{ display: "flex", gap: 6 }}><select data-testid="bulk-cat" className="ledger-input" style={{ ...inputStyle, width: 190 }} value={bulkCat} onChange={e => setBulkCat(e.target.value)}><option value="">Choose…</option>{bulkCats.map(c => <option key={c}>{c}</option>)}</select>
-                <Button onClick={async () => { if (!bulkCat) return; await bulkSetCategory(selected, bulkCat); setSel(new Set()); setBulkCat(""); }}>Apply category</Button></div></div>
-            <div><Label>Allocate to</Label>
-              <div style={{ display: "flex", gap: 6 }}><AllocPicker value={bulkAlloc} onChange={setBulkAlloc} ctx={{ projects, quotes, invoices }} width={140} />
-                <Button onClick={async () => { if (!allocComplete(bulkAlloc)) return; await bulkSetAllocation(selected, bulkAlloc); setSel(new Set()); setBulkAlloc(null); }}>Apply allocation</Button></div></div>
-            <Button variant="secondary" onClick={() => setSel(new Set())}>Clear selection</Button>
-          </div>)}
-        {shown.length > 0 && sel.size < shown.length && <div style={{ marginTop: 8 }}><Button variant="secondary" onClick={() => setSel(new Set(shown.map(t => t.id)))}>Select all {shown.length} shown</Button></div>}
         {shown.length === 0 ? (
           <div style={{ color: COLORS.textMute, fontSize: 13, marginTop: 10 }}>No transactions to show.</div>
         ) : (
@@ -1576,33 +1452,18 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
             <table className="ledger-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr className="ledger-row-line">
-                  <th style={{ width: 28 }}><input type="checkbox" aria-label="Select this page" checked={pageRows.length > 0 && pageRows.every(t => sel.has(t.id))} onChange={e => setSel(prev => { const n = new Set(prev); pageRows.forEach(t => e.target.checked ? n.add(t.id) : n.delete(t.id)); return n; })} /></th>
-                  {["Date", "Category", "Method", "Description", "Allocated to", "Amount", ""].map(h => (
+                  {["Date", "Category", "Method", "Description", "Amount", ""].map(h => (
                     <th key={h} style={{ textAlign: h === "Amount" ? "right" : "left", padding: "6px", color: COLORS.textMute, fontWeight: 600, fontSize: 12, textTransform: "uppercase", letterSpacing: 0.4 }}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {pageRows.map(t => (
+                {shown.map(t => (
                   <tr key={t.id} className="ledger-row-line">
-                    <td style={{ padding: "8px 6px" }}><input type="checkbox" aria-label="Select row" checked={sel.has(t.id)} onChange={() => toggle(t.id)} /></td>
                     <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }} className="ledger-mono">{t.date}</td>
                     <td style={{ padding: "8px 6px" }}>{t.category}</td>
                     <td style={{ padding: "8px 6px", textTransform: "capitalize", color: COLORS.textMute }}>{t.method}</td>
                     <td style={{ padding: "8px 6px", color: COLORS.textMute }}>{t.description}</td>
-                    <td style={{ padding: "8px 6px", minWidth: 190 }}>
-                      {editAlloc && editAlloc.id === t.id ? (
-                        <div>
-                          <AllocPicker value={editAlloc.alloc} onChange={a => setEditAlloc({ id: t.id, alloc: a })} ctx={{ projects, quotes, invoices }} allowNone={t.type === "income"} width={140} />
-                          <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
-                            <Button onClick={async () => { if (!allocComplete(editAlloc.alloc)) return; await allocateTransaction(t, editAlloc.alloc); setEditAlloc(null); }}>Save</Button>
-                            <Button variant="secondary" onClick={() => setEditAlloc(null)}>Cancel</Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <button type="button" onClick={() => setEditAlloc({ id: t.id, alloc: t.alloc_type ? { type: t.alloc_type, id: t.alloc_id, label: t.alloc_label } : null })} style={{ border: "none", background: "none", cursor: "pointer", padding: 0, textAlign: "left", font: "inherit" }} title="Click to change"><AllocBadge tx={t} /></button>
-                      )}
-                    </td>
                     <td style={{ padding: "8px 6px", textAlign: "right", fontWeight: 600, color: t.type === "income" ? COLORS.green : COLORS.rust }} className="ledger-mono">
                       {t.type === "income" ? "+" : "-"}{fmtMoney(t.amount)}
                     </td>
@@ -1613,10 +1474,6 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
                 ))}
               </tbody>
             </table>
-            {pages > 1 && <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, color: COLORS.textMain }}>
-              <Button variant="secondary" onClick={() => setPage(p => Math.max(0, p - 1))}>Previous</Button>
-              <span>Page {page + 1} of {pages}</span>
-              <Button variant="secondary" onClick={() => setPage(p => Math.min(pages - 1, p + 1))}>Next</Button></div>}
           </div>
         )}
       </Card>
@@ -1627,7 +1484,6 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
 
 // ---------- Invoices Tab ----------
 function InvoicesTab({ projects, onSend, invoices, addInvoice, updateInvoice, updateInvoiceStatus, updatePaidDate, deleteInvoice, onPrint, clients, addClient }) {
-  const [openId, setOpenId] = useState(null);
   const [form, setForm] = useState({ client: "", project: "", issueDate: todayISO(), dueDate: todayISO(), status: "unpaid" });
   const [items, setItems] = useState([{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
     const [editingId, setEditingId] = useState(null);
@@ -1778,15 +1634,14 @@ function InvoicesTab({ projects, onSend, invoices, addInvoice, updateInvoice, up
                 {sorted.map(i => {
                   const isOverdue = i.status !== "paid" && new Date(i.dueDate) < now;
                   return (
-                    <React.Fragment key={i.id}>
-                    <tr className="ledger-row-line" onClick={() => setOpenId(openId === i.id ? null : i.id)} style={{ cursor: "pointer" }} title="Click to see the items and prices">
-                      <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }} className="ledger-mono">{openId === i.id ? "▾" : "▸"} {i.reference || "—"}</td>
+                    <tr key={i.id} className="ledger-row-line">
+                      <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }} className="ledger-mono">{i.reference || "—"}</td>
                       <td style={{ padding: "8px 6px" }}>{i.client}</td>
                       <td style={{ padding: "8px 6px" }}>{i.project || "—"}</td>
                       <td style={{ padding: "8px 6px" }} className="ledger-mono">{i.issueDate}</td>
                       <td style={{ padding: "8px 6px" }} className="ledger-mono">{i.dueDate}</td>
                       <td style={{ padding: "8px 6px", textAlign: "right", fontWeight: 600 }} className="ledger-mono">{fmtMoney(i.amount)}</td>
-                      <td onClick={e => e.stopPropagation()} style={{ padding: "8px 6px" }}>
+                      <td style={{ padding: "8px 6px" }}>
                         <span style={{
                           fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 10, textTransform: "uppercase", letterSpacing: 0.3,
                           background: i.status === "paid" ? COLORS.greenSoft : isOverdue ? COLORS.rustSoft : COLORS.warnSoft,
@@ -1804,7 +1659,7 @@ function InvoicesTab({ projects, onSend, invoices, addInvoice, updateInvoice, up
                           />
                         )}
                       </td>
-                      <td onClick={e => e.stopPropagation()} style={{ padding: "8px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
+                      <td style={{ padding: "8px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
                         <button onClick={() => onPrint({ type: "invoice", payload: { invoice: i } })} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Print</button>
                         <button onClick={() => onSend({ kind: "invoice", ref: i.reference, clientName: i.client, clientEmail: i.clientInfo && i.clientInfo.email, project: i.project, printTarget: { type: "invoice", payload: { invoice: i } }, filename: `Invoice ${i.reference || ""}` })} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Send</button>
                         <button onClick={() => startEdit(i)} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Edit</button>
@@ -1815,8 +1670,6 @@ function InvoicesTab({ projects, onSend, invoices, addInvoice, updateInvoice, up
                         <button onClick={() => deleteInvoice(i.id)} style={{ background: "none", border: "none", color: COLORS.textMute, cursor: "pointer", fontSize: 12 }}>Remove</button>
                       </td>
                     </tr>
-                    {openId === i.id && <DocDetails doc={i} kind="invoice" colSpan={8} />}
-                    </React.Fragment>
                   );
                 })}
               </tbody>
@@ -2051,7 +1904,6 @@ function ClientsTab({ clients, addClient, updateClient, deleteClient }) {
 }
 // ---------- Quotes Tab ----------
 function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuoteStatus, deleteQuote, convertQuoteToInvoice, copyQuoteToInvoice, onPrint, clients, addClient }) {
-  const [openId, setOpenId] = useState(null);
   const [form, setForm] = useState({ client: "", project: "", issueDate: todayISO(), validUntil: todayISO(), status: "draft" });
   const [items, setItems] = useState([{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
     const [editingId, setEditingId] = useState(null);
@@ -2211,15 +2063,14 @@ function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuot
                 {sorted.map(q => {
                   const sc = statusColors[q.status] || statusColors.draft;
                   return (
-                    <React.Fragment key={q.id}>
-                    <tr className="ledger-row-line" onClick={() => setOpenId(openId === q.id ? null : q.id)} style={{ cursor: "pointer" }} title="Click to see the items and prices">
-                      <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }} className="ledger-mono">{openId === q.id ? "▾" : "▸"} {q.reference || "—"}</td>
+                    <tr key={q.id} className="ledger-row-line">
+                      <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }} className="ledger-mono">{q.reference || "—"}</td>
                       <td style={{ padding: "8px 6px" }}>{q.client}</td>
                       <td style={{ padding: "8px 6px" }}>{q.project || "—"}</td>
                       <td style={{ padding: "8px 6px" }} className="ledger-mono">{q.issueDate}</td>
                       <td style={{ padding: "8px 6px" }} className="ledger-mono">{q.validUntil}</td>
                       <td style={{ padding: "8px 6px", textAlign: "right", fontWeight: 600 }} className="ledger-mono">{fmtMoney(q.amount)}</td>
-                      <td onClick={e => e.stopPropagation()} style={{ padding: "8px 6px" }}>
+                      <td style={{ padding: "8px 6px" }}>
                         <select
                           value={q.status}
                           onChange={e => updateQuoteStatus(q.id, e.target.value)}
@@ -2236,7 +2087,7 @@ function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuot
                           {q.status === "converted" && <option value="converted">Converted</option>}
                         </select>
                       </td>
-                      <td onClick={e => e.stopPropagation()} style={{ padding: "8px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
+                      <td style={{ padding: "8px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
                         <button onClick={() => onPrint({ type: "quote", payload: { quote: q } })} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Print</button>
                         <button onClick={() => onSend({ kind: "quotation", ref: q.reference, clientName: q.client, clientEmail: q.clientInfo && q.clientInfo.email, project: q.project, printTarget: { type: "quote", payload: { quote: q } }, filename: `Quotation ${q.reference || ""}` })} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Send</button>
                         <button onClick={() => startEdit(q)} style={{ background: "none", border: "none", color: COLORS.brass, cursor: "pointer", fontSize: 12, marginRight: 10 }}>Edit</button>
@@ -2248,8 +2099,6 @@ function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuot
                         <button onClick={() => deleteQuote(q.id)} style={{ background: "none", border: "none", color: COLORS.textMute, cursor: "pointer", fontSize: 12 }}>Remove</button>
                       </td>
                     </tr>
-                    {openId === q.id && <DocDetails doc={q} kind="quote" colSpan={8} />}
-                    </React.Fragment>
                   );
                 })}
               </tbody>

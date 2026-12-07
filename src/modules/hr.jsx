@@ -1,10 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { supabase } from "../supabaseClient";
 import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV } from "../ui.jsx";
-import { calcPayslip, DEFAULT_SETTINGS, DEFAULT_PAYE, round2, taxYearOf, taxYearPeriods, slipCodes, sumCodes, CODE_NAMES } from "./payrollCalc.js";
-import { Employees, EmployerDetails, ItemsEditor } from "./hrEmployees.jsx";
-import { ReportsTab } from "./paydocs.jsx";
-import { leaveBalance } from "./payrollDocs.js";
+import { calcPayslip, DEFAULT_SETTINGS, DEFAULT_PAYE, round2 } from "./payrollCalc.js";
 
 const CATEGORIES = { "Permanent Employee": "Permanent Employee", "Temporary/project-based Employee": "Temporary/project-based Employee", "Casual Employee": "Casual Employee" };
 const PAY_TYPES = { monthly: "Monthly salary", daily: "Daily rate", hourly: "Hourly rate" };
@@ -19,11 +16,9 @@ const periodLabel = p => { const [y, m] = String(p).split("-"); return `${MONTHS
 const tsTotal = (sheets, empId, period) => (sheets || []).filter(x => x.employee_id === empId && String(x.work_date).slice(0, 7) === period).reduce((s, x) => s + n(x.qty), 0);
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const daysIn = period => { const [y, m] = period.split("-").map(Number); return new Date(y, m, 0).getDate(); };
-const lastWorkday = period => { const [y, m] = period.split("-").map(Number); const d = new Date(Date.UTC(y, m, 0)); while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
-const extraCols = (c, items) => ({ items, taxable: c.taxable, nontax: c.nontax, fringe: c.fringe, ret_ee: c.ret_ee, ret_er: c.ret_er, med_ee: c.med_ee, med_er: c.med_er, med_credit: c.med_credit, item_ded: c.item_ded });
 const iso = (period, d) => `${period}-${String(d).padStart(2, "0")}`;
 
-export default function HRModule({ canEdit, addTransaction, onPrint, onSend, userEmail }) {
+export default function HRModule({ canEdit, addTransaction, onPrint }) {
   const [view, setView] = useState("employees");
   const [employees, setEmployees] = useState([]);
   const [leave, setLeave] = useState([]);
@@ -33,11 +28,8 @@ export default function HRModule({ canEdit, addTransaction, onPrint, onSend, use
   const [loading, setLoading] = useState(true);
   const [openRun, setOpenRun] = useState(null);
   const [sheets, setSheets] = useState([]);
-  const [employer, setEmployer] = useState({});
 
   async function load() {
-    const er = await supabase.from("employer_details").select("*").eq("id", 1).maybeSingle();
-    if (!er.error) setEmployer(er.data || {});
     const ts = await supabase.from("timesheets").select("*").order("work_date");
     if (!ts.error) setSheets(ts.data || []);
     const [a, b, c, d] = await Promise.all([
@@ -54,7 +46,7 @@ export default function HRModule({ canEdit, addTransaction, onPrint, onSend, use
   useEffect(() => { load(); }, []);
 
   const eff = settings || DEFAULT_SETTINGS;
-  const tabs = [["employees", "Employees"], ["leave", "Leave"], ["timesheet", "Timesheets"], ["payroll", "Payroll"], ["reports", "Reports & SARS"], ["employer", "Employer"], ["settings", "Payroll settings"]];
+  const tabs = [["employees", "Employees"], ["leave", "Leave"], ["timesheet", "Timesheets"], ["payroll", "Payroll"], ["settings", "Payroll settings"]];
 
   if (loading) return <Card>Loading HR…</Card>;
   return (
@@ -67,15 +59,77 @@ export default function HRModule({ canEdit, addTransaction, onPrint, onSend, use
       {view === "leave" && <Leave employees={employees} leave={leave} canEdit={canEdit} reload={load} setMsg={setMsg} />}
       {view === "timesheet" && <Timesheets employees={employees} sheets={sheets} canEdit={canEdit} reload={load} setMsg={setMsg} onPrint={onPrint} />}
       {view === "payroll" && (openRun
-        ? <RunDetail run={runs.find(r => r.id === openRun)} sheets={sheets} employees={employees} settings={eff} canEdit={canEdit} onBack={() => { setOpenRun(null); load(); }} addTransaction={addTransaction} onPrint={onPrint} onSend={onSend} setMsg={setMsg} reload={load} leaveRecs={leave} />
+        ? <RunDetail run={runs.find(r => r.id === openRun)} sheets={sheets} employees={employees} settings={eff} canEdit={canEdit} onBack={() => { setOpenRun(null); load(); }} addTransaction={addTransaction} onPrint={onPrint} setMsg={setMsg} reload={load} />
         : <RunList runs={runs} sheets={sheets} employees={employees} settings={eff} canEdit={canEdit} onOpen={setOpenRun} reload={load} setMsg={setMsg} />)}
-      {view === "reports" && <ReportsTab employees={employees} leave={leave} runs={runs} employer={employer} settings={eff} canEdit={canEdit} onPrint={onPrint} onSend={onSend} setMsg={setMsg} userEmail={userEmail} />}
-      {view === "employer" && <EmployerDetails employer={employer} canEdit={canEdit} reload={load} setMsg={setMsg} />}
       {view === "settings" && <PayrollSettings settings={eff} existing={settings} canEdit={canEdit} reload={load} setMsg={setMsg} />}
     </div>
   );
 }
 
+// ---------------- Employees ----------------
+function Employees({ employees, canEdit, reload, setMsg }) {
+  const [e, setE] = useState(null);
+  async function save() {
+    const row = { full_name: (e.full_name || "").trim(), code: e.code || "", job_title: e.job_title || "", department: e.department || "", start_date: e.start_date || null, end_date: e.end_date || null, status: e.status, category: e.category || "Permanent Employee", pay_type: e.pay_type, rate: n(e.rate), paye_mode: e.paye_mode, paye_fixed: n(e.paye_fixed), age_group: e.age_group, uif_applies: !!e.uif_applies, phone: e.phone || "", email: e.email || "", bank_details: e.bank_details || "", tax_number: e.tax_number || "", notes: e.notes || "" };
+    if (!row.full_name) { setMsg("Enter the employee's name."); return; }
+    const { error } = e.id ? await supabase.from("employees").update(row).eq("id", e.id) : await supabase.from("employees").insert(row);
+    if (error) { setMsg("Save failed: " + error.message); return; }
+    setE(null); setMsg("Employee saved."); reload();
+  }
+  async function remove(x) {
+    if (!window.confirm(`Delete ${x.full_name}? Their payslips and leave records are deleted too. (Setting them to Inactive is usually better.)`)) return;
+    const { error } = await supabase.from("employees").delete().eq("id", x.id);
+    if (error) setMsg("Delete failed: " + error.message); else reload();
+  }
+  const F = ({ label, f, type, w = 180 }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} style={inputStyle} value={e[f] ?? ""} onChange={ev => setE({ ...e, [f]: ev.target.value })} /></div>;
+  const S = ({ label, f, opts, w = 180 }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><select style={inputStyle} value={e[f]} onChange={ev => setE({ ...e, [f]: ev.target.value })}>{Object.entries(opts).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>;
+  const active = employees.filter(x => x.status === "Active");
+  return (
+    <>
+      <Card>
+        <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+          <StatBlock label="Active employees" value={String(active.length)} />
+          <StatBlock label="Monthly salary bill (monthly-paid)" value={fmtMoney(active.filter(x => x.pay_type === "monthly").reduce((s, x) => s + n(x.rate), 0))} />
+        </div>
+      </Card>
+      {e && (
+        <Card>
+          <SectionTitle>{e.id ? "Edit employee" : "New employee"}</SectionTitle>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <F label="Full name" f="full_name" w={240} /><F label="Employee no." f="code" w={110} /><F label="Job title" f="job_title" /><F label="Department" f="department" />
+            <F label="Start date" f="start_date" type="date" w={150} /><F label="End date" f="end_date" type="date" w={150} />
+            <S label="Employee category" f="category" opts={CATEGORIES} w={250} /><S label="Status" f="status" opts={{ Active: "Active", Inactive: "Inactive" }} w={130} />
+            <S label="Paid by" f="pay_type" opts={PAY_TYPES} /><F label={e.pay_type === "monthly" ? "Monthly salary (R)" : e.pay_type === "daily" ? "Daily rate (R)" : "Hourly rate (R)"} f="rate" w={150} />
+            <S label="PAYE tax" f="paye_mode" opts={PAYE_MODES} w={260} />
+            {e.paye_mode === "manual" && <F label="Fixed PAYE per month (R)" f="paye_fixed" w={150} />}
+            {e.paye_mode === "auto" && <S label="Age group (rebate)" f="age_group" opts={AGE_GROUPS} w={150} />}
+            <div style={{ flex: "1 1 140px", alignSelf: "flex-end" }}><label style={{ fontSize: 13, display: "flex", gap: 6 }}><input type="checkbox" checked={!!e.uif_applies} onChange={ev => setE({ ...e, uif_applies: ev.target.checked })} />UIF applies</label></div>
+            <F label="Phone" f="phone" /><F label="Email" f="email" /><F label="Tax number" f="tax_number" /><F label="Bank details" f="bank_details" w={260} /><F label="Notes" f="notes" w={260} />
+          </div>
+          <div style={{ height: 12 }} /><div style={{ display: "flex", gap: 8 }}><Button onClick={save}>Save employee</Button><Button variant="secondary" onClick={() => setE(null)}>Cancel</Button></div>
+        </Card>
+      )}
+      <Card>
+        <SectionTitle right={canEdit && <Button onClick={() => setE({ full_name: "", code: "", job_title: "", department: "", start_date: todayISO(), end_date: "", status: "Active", category: "Permanent Employee", pay_type: "monthly", rate: "", paye_mode: "none", paye_fixed: "", age_group: "under65", uif_applies: true, phone: "", email: "", bank_details: "", tax_number: "", notes: "" })}>+ New employee</Button>}>Employees</SectionTitle>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr><Th>Name</Th><Th>Job title</Th><Th>Category</Th><Th>Paid</Th><Th right>Rate</Th><Th>PAYE</Th><Th>Status</Th><Th></Th></tr></thead>
+            <tbody>
+              {employees.map(x => (
+                <tr key={x.id}><Td><b>{x.full_name}</b><br /><small style={{ color: COLORS.textMute }}>{x.code} {x.department}</small></Td><Td>{x.job_title}</Td><Td><small>{x.category || "Permanent Employee"}</small></Td><Td>{PAY_TYPES[x.pay_type]}</Td><Td right>{fmtMoney(x.rate)}</Td><Td><small>{x.paye_mode === "auto" ? "Auto" : x.paye_mode === "manual" ? fmtMoney(x.paye_fixed) : "None"}</small></Td>
+                  <Td><Badge color={x.status === "Active" ? COLORS.green : COLORS.textMute}>{x.status}</Badge></Td>
+                  <Td style={{ whiteSpace: "nowrap" }}>{canEdit && <><Button variant="secondary" style={{ padding: "3px 12px", marginRight: 6 }} onClick={() => setE({ ...x, start_date: x.start_date || "", end_date: x.end_date || "" })}>Edit</Button><Button variant="danger" style={{ padding: "3px 12px" }} onClick={() => remove(x)}>✕</Button></>}</Td></tr>
+              ))}
+              {!employees.length && <tr><Td><span style={{ color: COLORS.textMute }}>No employees yet.</span></Td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </>
+  );
+}
+
+// ---------------- Leave ----------------
 function Leave({ employees, leave, canEdit, reload, setMsg }) {
   const blank = { employee_id: employees[0]?.id || "", kind: "Annual", start_date: todayISO(), end_date: todayISO(), days: 1, note: "" };
   const [f, setF] = useState(blank);
@@ -134,13 +188,12 @@ function RunList({ runs, sheets, employees, settings, canEdit, onOpen, reload, s
     if (runs.some(r => r.period === period)) { setMsg(`A payroll for ${periodLabel(period)} already exists. Open it from the list.`); return; }
     const active = employees.filter(e => e.status === "Active");
     if (!active.length) { setMsg("Add at least one active employee first."); return; }
-    const { data: run, error } = await supabase.from("payroll_runs").insert({ period, status: "draft", pay_date: lastWorkday(period) }).select().single();
+    const { data: run, error } = await supabase.from("payroll_runs").insert({ period, status: "draft" }).select().single();
     if (error) { setMsg("Could not create payroll: " + error.message); return; }
     const rows = active.map(e => {
       const ts = tsTotal(sheets, e.id, period);
-      const items = (Array.isArray(e.recurring) ? e.recurring : []).map(i => ({ ...i, id: i.id || Math.random().toString(36).slice(2) }));
-      const c = calcPayslip(e, { ...(e.pay_type !== "monthly" && ts > 0 ? { units: ts } : {}), items }, settings);
-      return { run_id: run.id, employee_id: e.id, employee_name: e.full_name, pay_type: e.pay_type, rate: e.rate, units: c.units, basic: c.basic, overtime: 0, bonus: 0, allowances: 0, gross: c.gross, paye: c.paye, uif_emp: c.uif_emp, uif_er: c.uif_er, sdl: c.sdl, other_deductions: 0, net: c.net, ...extraCols(c, items) };
+      const c = calcPayslip(e, e.pay_type !== "monthly" && ts > 0 ? { units: ts } : {}, settings);
+      return { run_id: run.id, employee_id: e.id, employee_name: e.full_name, pay_type: e.pay_type, rate: e.rate, units: c.units, basic: c.basic, overtime: 0, bonus: 0, allowances: 0, gross: c.gross, paye: c.paye, uif_emp: c.uif_emp, uif_er: c.uif_er, sdl: c.sdl, other_deductions: 0, net: c.net };
     });
     const r2 = await supabase.from("payslips").insert(rows);
     if (r2.error) { setMsg("Payslips failed: " + r2.error.message); return; }
@@ -177,38 +230,23 @@ function RunRow({ r, onOpen, onDel, canEdit }) {
   );
 }
 
-function RunDetail({ run, sheets, employees, settings, canEdit, onBack, addTransaction, onPrint, onSend, setMsg, reload, leaveRecs }) {
+function RunDetail({ run, sheets, employees, settings, canEdit, onBack, addTransaction, onPrint, setMsg, reload }) {
   const [lines, setLines] = useState(null);
   const [dirty, setDirty] = useState(false);
   const [empQ, setEmpQ] = useState("");
   const locked = run.status === "final" || !canEdit;
-  const [openItems, setOpenItems] = useState(null);
-  const [payDate, setPayDate] = useState(run.pay_date || "");
-  async function loadLines() { const { data } = await supabase.from("payslips").select("*").eq("run_id", run.id).order("employee_name"); setLines((data || []).map(x => ({ ...x, items: Array.isArray(x.items) ? x.items : [] }))); setDirty(false); }
-  async function savePayDate(v) { setPayDate(v); await supabase.from("payroll_runs").update({ pay_date: v || null }).eq("id", run.id); }
-  const setItems = (id, items) => { setLines(ls => ls.map(l => (l.id === id ? recalc({ ...l, items }) : l))); setDirty(true); };
-  async function openPayslip(l, send) {
-    const ty = taxYearOf(run.period), pers = taxYearPeriods(ty).filter(p => p <= run.period);
-    const { data: rs } = await supabase.from("payroll_runs").select("id,period").in("period", pers);
-    const ids = (rs || []).map(r => r.id); const per = Object.fromEntries((rs || []).map(r => [r.id, r.period]));
-    const { data: ps } = ids.length ? await supabase.from("payslips").select("*").eq("employee_id", l.employee_id).in("run_id", ids) : { data: [] };
-    const ytd = (ps || []).filter(x => x.id !== l.id).map(x => ({ ...x, period: per[x.run_id] })).concat([{ ...l, period: run.period }]);
-    const emp = employees.find(e => e.id === l.employee_id);
-    const target = { type: "payslip", payload: { period: periodLabel(run.period), periodKey: run.period, payDate, line: l, employee: emp, ytd, leave: emp ? leaveBalance(emp, leaveRecs || [], Number(run.period.slice(0, 4)), lastWorkday(run.period)) : null } };
-    if (send) onSend({ kind: "payslip", ref: periodLabel(run.period), clientName: l.employee_name, clientEmail: emp?.email || "", project: periodLabel(run.period), printTarget: target, filename: `Payslip ${l.employee_name} ${run.period}` });
-    else onPrint(target);
-  }
+  async function loadLines() { const { data } = await supabase.from("payslips").select("*").eq("run_id", run.id).order("employee_name"); setLines(data || []); setDirty(false); }
   useEffect(() => { loadLines(); }, [run.id]);
 
   const recalc = l => {
     const emp = employees.find(e => e.id === l.employee_id) || { pay_type: l.pay_type, rate: l.rate, paye_mode: "none", uif_applies: true };
     const live = { ...emp, rate: l.rate, pay_type: l.pay_type };
-    const c = calcPayslip(live, { units: l.units, overtime: l.overtime, bonus: l.bonus, allowances: l.allowances, other_deductions: l.other_deductions, items: l.items || [] }, settings);
-    return { ...l, units: l.units, basic: c.basic, gross: c.gross, paye: c.paye, uif_emp: c.uif_emp, uif_er: c.uif_er, sdl: c.sdl, net: c.net, ...extraCols(c, l.items || []) };
+    const c = calcPayslip(live, { units: l.units, overtime: l.overtime, bonus: l.bonus, allowances: l.allowances, other_deductions: l.other_deductions }, settings);
+    return { ...l, units: l.units, basic: c.basic, gross: c.gross, paye: c.paye, uif_emp: c.uif_emp, uif_er: c.uif_er, sdl: c.sdl, net: c.net };
   };
   const edit = (id, f, v) => { setLines(ls => ls.map(l => (l.id === id ? recalc({ ...l, [f]: v }) : l))); setDirty(true); };
   async function save() {
-    const results = await Promise.all(lines.map(l => supabase.from("payslips").update({ units: n(l.units), basic: l.basic, overtime: n(l.overtime), bonus: n(l.bonus), allowances: n(l.allowances), gross: l.gross, paye: l.paye, uif_emp: l.uif_emp, uif_er: l.uif_er, sdl: l.sdl, other_deductions: n(l.other_deductions), net: l.net, ...extraCols(l, l.items || []) }).eq("id", l.id)));
+    const results = await Promise.all(lines.map(l => supabase.from("payslips").update({ units: n(l.units), basic: l.basic, overtime: n(l.overtime), bonus: n(l.bonus), allowances: n(l.allowances), gross: l.gross, paye: l.paye, uif_emp: l.uif_emp, uif_er: l.uif_er, sdl: l.sdl, other_deductions: n(l.other_deductions), net: l.net }).eq("id", l.id)));
     const bad = results.find(r => r.error);
     if (bad) setMsg("Save failed: " + bad.error.message); else { setDirty(false); setMsg("Payroll saved."); }
   }
@@ -247,7 +285,6 @@ function RunDetail({ run, sheets, employees, settings, canEdit, onBack, addTrans
         <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginBottom: 12 }}>
           <StatBlock label="Gross pay" value={fmtMoney(sum("gross"))} /><StatBlock label="PAYE" value={fmtMoney(sum("paye"))} /><StatBlock label="UIF (emp + employer)" value={fmtMoney(sum("uif_emp") + sum("uif_er"))} /><StatBlock label="Net pay" value={fmtMoney(sum("net"))} color={COLORS.green} />
         </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}><Label>Pay date</Label><input type="date" disabled={locked} style={{ ...inputStyle, width: 170 }} value={payDate} onChange={e => savePayDate(e.target.value)} /></div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {!locked && <Button onClick={save}>{dirty ? "Save changes" : "Saved"}</Button>}
           {!locked && <Button variant="secondary" onClick={finalise}>Finalise payroll</Button>}
@@ -264,12 +301,11 @@ function RunDetail({ run, sheets, employees, settings, canEdit, onBack, addTrans
           <thead><tr><Th>Employee</Th><Th right>Days/hrs/months</Th><Th right>Basic</Th><Th right>Overtime</Th><Th right>Bonus</Th><Th right>Allowances</Th><Th right>Other deductions</Th><Th right>Gross</Th><Th right>PAYE</Th><Th right>UIF</Th><Th right>Net pay</Th><Th></Th></tr></thead>
           <tbody>
             {lines.filter(l => l.employee_name.toLowerCase().includes(empQ.trim().toLowerCase())).map(l => (
-              <React.Fragment key={l.id}><tr><Td><b>{l.employee_name}</b><br /><small style={{ color: COLORS.textMute }}>{PAY_TYPES[l.pay_type]} · {fmtMoney(l.rate)}</small></Td>
+              <tr key={l.id}><Td><b>{l.employee_name}</b><br /><small style={{ color: COLORS.textMute }}>{PAY_TYPES[l.pay_type]} · {fmtMoney(l.rate)}</small></Td>
                 <Td right>{inp(l, "units", 60)}<br /><small style={{ color: COLORS.textMute }}>{UNIT_LABEL[l.pay_type]}</small></Td>
                 <Td right>{fmtMoney(l.basic)}</Td><Td right>{inp(l, "overtime")}</Td><Td right>{inp(l, "bonus")}</Td><Td right>{inp(l, "allowances")}</Td><Td right>{inp(l, "other_deductions")}</Td>
                 <Td right>{fmtMoney(l.gross)}</Td><Td right>{fmtMoney(l.paye)}</Td><Td right>{fmtMoney(l.uif_emp)}</Td><Td right><b>{fmtMoney(l.net)}</b></Td>
-                <Td style={{ whiteSpace: "nowrap" }}><Button variant="secondary" style={{ padding: "3px 10px", marginRight: 4 }} onClick={() => setOpenItems(openItems === l.id ? null : l.id)}>Items{(l.items || []).length ? ` (${l.items.length})` : ""}</Button><Button variant="secondary" style={{ padding: "3px 12px" }} onClick={() => openPayslip(l)}>Payslip</Button><Button variant="secondary" style={{ padding: "3px 10px", marginLeft: 4 }} onClick={() => openPayslip(l, true)}>E-mail</Button></Td></tr>
-              {openItems === l.id && <tr><td colSpan={12} style={{ padding: "8px 12px", background: COLORS.field }}><div style={{ fontSize: 12, color: COLORS.textMute, marginBottom: 6 }}>Extra earnings, allowances, reimbursements, fringe benefits and deductions for {l.employee_name}. Retirement and medical come from the employee record.</div><ItemsEditor items={l.items || []} disabled={locked} onChange={v => setItems(l.id, v)} /></td></tr>}</React.Fragment>
+                <Td><Button variant="secondary" style={{ padding: "3px 12px" }} onClick={() => onPrint({ type: "payslip", payload: { period: periodLabel(run.period), line: l, employee: employees.find(e => e.id === l.employee_id) } })}>Payslip</Button></Td></tr>
             ))}
           </tbody>
         </table></div>
@@ -285,7 +321,7 @@ function PayrollSettings({ settings, existing, canEdit, reload, setMsg }) {
   async function save() {
     let paye;
     try { paye = JSON.parse(s.payeText); if (!Array.isArray(paye.brackets) || !paye.rebates) throw new Error("bad"); } catch (e) { setMsg("The tax table text is not valid. Reset it or fix it."); return; }
-    const row = { uif_emp_pct: n(s.uif_emp_pct), uif_er_pct: n(s.uif_er_pct), uif_cap: n(s.uif_cap), sdl_pct: n(s.sdl_pct), med_credit_main: n(s.med_credit_main), med_credit_extra: n(s.med_credit_extra), ret_cap_pct: n(s.ret_cap_pct), ret_cap_amt: n(s.ret_cap_amt), paye };
+    const row = { uif_emp_pct: n(s.uif_emp_pct), uif_er_pct: n(s.uif_er_pct), uif_cap: n(s.uif_cap), sdl_pct: n(s.sdl_pct), paye };
     const { error } = existing?.id ? await supabase.from("payroll_settings").update(row).eq("id", existing.id) : await supabase.from("payroll_settings").insert(row);
     if (error) setMsg("Save failed: " + error.message); else { setMsg("Payroll settings saved."); reload(); }
   }
@@ -294,7 +330,7 @@ function PayrollSettings({ settings, existing, canEdit, reload, setMsg }) {
     <Card>
       <SectionTitle sub="Tax rules change every March. The defaults below are the SARS 2026/27 figures — update them each tax year.">Payroll settings</SectionTitle>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <F label="UIF employee %" f="uif_emp_pct" /><F label="UIF employer %" f="uif_er_pct" /><F label="UIF monthly earnings ceiling (R)" f="uif_cap" /><F label="SDL % (0 if payroll under R500 000 a year)" f="sdl_pct" /><F label="Medical credit – main member (R/month)" f="med_credit_main" /><F label="Medical credit – each extra dependant (R/month)" f="med_credit_extra" /><F label="Retirement deduction cap %" f="ret_cap_pct" /><F label="Retirement deduction cap (R/year)" f="ret_cap_amt" />
+        <F label="UIF employee %" f="uif_emp_pct" /><F label="UIF employer %" f="uif_er_pct" /><F label="UIF monthly earnings ceiling (R)" f="uif_cap" /><F label="SDL % (0 if payroll under R500 000 a year)" f="sdl_pct" />
       </div>
       <div style={{ height: 12 }} /><Label>PAYE tax table (brackets and rebates, annual)</Label>
       <textarea disabled={!canEdit} style={{ ...inputStyle, minHeight: 260, fontFamily: "'IBM Plex Mono', monospace", fontSize: 12 }} value={s.payeText} onChange={e => setS({ ...s, payeText: e.target.value })} />
@@ -304,83 +340,31 @@ function PayrollSettings({ settings, existing, canEdit, reload, setMsg }) {
 }
 
 // ---------------- Printable documents ----------------
-export function PayslipDoc({ period, periodKey, payDate, line, employee, ytd, leave }) {
-  const e = employee || {};
-  const items = Array.isArray(line.items) ? line.items : [];
-  const cell = { padding: "4px 6px", borderBottom: `1px solid ${COLORS.line}`, fontSize: 11.5 };
-  const R = { ...cell, textAlign: "right" };
-  const th = { ...cell, color: COLORS.textMute, fontWeight: 600, fontSize: 10.5, textTransform: "uppercase", borderBottom: `2px solid ${COLORS.ink}` };
-  const money = v => <span className="ledger-mono">{fmtMoney(v)}</span>;
-  const unitWord = line.pay_type === "daily" ? "days" : line.pay_type === "hourly" ? "hrs" : "month";
-  const earn = [];
-  earn.push({ d: line.pay_type === "monthly" ? "Basic salary" : line.pay_type === "daily" ? "Basic pay (days worked)" : "Basic pay (hours worked)", q: line.pay_type === "monthly" ? "" : `${line.units} ${unitWord}`, r: line.pay_type === "monthly" ? "" : line.rate, a: line.basic, code: "3601" });
-  if (n(line.overtime) > 0) earn.push({ d: "Overtime", a: line.overtime, code: "3607" });
-  if (n(line.bonus) > 0) earn.push({ d: "Bonus", a: line.bonus, code: "3605" });
-  if (n(line.allowances) > 0) earn.push({ d: "Allowances", a: line.allowances, code: "3713" });
-  items.filter(i => i.kind === "earning").forEach(i => earn.push({ d: i.label, a: i.amount, code: i.code }));
-  const reimb = items.filter(i => i.kind === "reimb"), fringe = items.filter(i => i.kind === "fringe");
-  const ded = [];
-  if (n(line.paye) > 0) ded.push({ d: "PAYE (employees' tax)", a: line.paye, code: "4102" });
-  if (n(line.uif_emp) > 0) ded.push({ d: "UIF (employee 1%)", a: line.uif_emp, code: "4141" });
-  if (n(line.ret_ee) > 0) ded.push({ d: { pension: "Pension fund", provident: "Provident fund", ra: "Retirement annuity" }[e.retirement_type] || "Retirement fund", a: line.ret_ee, code: e.retirement_type === "provident" ? "4003" : e.retirement_type === "ra" ? "4006" : "4001" });
-  if (n(line.med_ee) > 0) ded.push({ d: "Medical scheme (employee)", a: line.med_ee, code: "4005" });
-  items.filter(i => i.kind === "deduction").forEach(i => ded.push({ d: i.label, a: i.amount, code: i.code }));
-  if (n(line.other_deductions) > 0) ded.push({ d: "Other deductions", a: line.other_deductions });
-  const totDed = ded.reduce((s, x) => s + n(x.a), 0);
-  const contrib = [["UIF (employer 1%)", line.uif_er], ["SDL (employer)", line.sdl], ["Retirement fund (employer)", line.ret_er], ["Medical scheme (employer)", line.med_er]].filter(x => n(x[1]) > 0);
-  // year to date for this tax year
-  const ys = Array.isArray(ytd) && ytd.length ? ytd : [line];
-  const codes = sumCodes(ys.map(s => slipCodes(s, e)));
-  const ytdRows = [["Gross taxable income", codes["3699"]], ["PAYE", codes["4102"]], ["UIF (employee)", ys.reduce((s, x) => s + n(x.uif_emp), 0)], ["Employer contributions", ys.reduce((s, x) => s + n(x.uif_er) + n(x.sdl) + n(x.ret_er) + n(x.med_er), 0)], ["Net pay", ys.reduce((s, x) => s + n(x.net), 0)]];
-  const ty = periodKey ? taxYearOf(periodKey) : "";
-  const kv = (k, v) => v ? <div style={{ display: "flex", gap: 6, fontSize: 11.5, padding: "1.5px 0" }}><span style={{ color: COLORS.textMute, width: 108, flexShrink: 0 }}>{k}</span><span style={{ fontWeight: 600 }}>{v}</span></div> : null;
-  const addr = [e.res_unit, e.res_street, e.res_suburb, e.res_city, e.res_postal_code].filter(Boolean).join(", ");
+export function PayslipDoc({ period, line, employee }) {
+  const row = (label, v, bold) => <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", borderBottom: `1px solid ${COLORS.line}`, fontWeight: bold ? 700 : 400, fontSize: 12 }}><span>{label}</span><span className="ledger-mono">{fmtMoney(v)}</span></div>;
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <div className="ledger-serif" style={{ fontSize: 22, fontWeight: 700 }}>Payslip</div>
-        <div style={{ fontSize: 12, color: COLORS.textMute }}>Pay period: <b style={{ color: COLORS.ink }}>{period}</b>{payDate ? <> · Pay date: <b style={{ color: COLORS.ink }}>{payDate}</b></> : null}</div>
+      <div className="ledger-serif" style={{ fontSize: 22, fontWeight: 700 }}>Payslip</div>
+      <div style={{ fontSize: 12, color: COLORS.textMute, marginBottom: 16 }}>{period}</div>
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 18, fontSize: 12 }}>
+        <div><div style={{ fontSize: 10, color: COLORS.textMute, textTransform: "uppercase" }}>Employee</div><div style={{ fontSize: 15, fontWeight: 600 }}>{line.employee_name}</div>{employee?.job_title && <div>{employee.job_title}</div>}{employee?.code && <div>Employee no: {employee.code}</div>}{employee?.tax_number && <div>Tax no: {employee.tax_number}</div>}</div>
+        <div style={{ textAlign: "right" }}><div>{line.pay_type === "monthly" ? "Monthly salary" : line.pay_type === "daily" ? "Daily rate" : "Hourly rate"}: <span className="ledger-mono">{fmtMoney(line.rate)}</span></div>{line.pay_type !== "monthly" && <div>{line.pay_type === "daily" ? "Days" : "Hours"} worked: <span className="ledger-mono">{line.units}</span></div>}</div>
       </div>
-      <div style={{ display: "flex", gap: 24, margin: "12px 0 14px", paddingBottom: 10, borderBottom: `1px solid ${COLORS.line}` }}>
+      <div style={{ display: "flex", gap: 30 }}>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 10, color: COLORS.textMute, textTransform: "uppercase", marginBottom: 2 }}>Employee</div>
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 3 }}>{line.employee_name}</div>
-          {kv("Employee no.", e.code)}{kv("Job title", e.job_title)}{kv("Category", e.category)}{kv("ID / passport", e.id_number)}{kv("Income tax no.", e.tax_number)}{kv("Date engaged", e.start_date)}{kv("Address", addr)}
+          <div className="ledger-serif" style={{ fontWeight: 700, marginBottom: 4 }}>Earnings</div>
+          {row("Basic pay", line.basic)}{n(line.overtime) > 0 && row("Overtime", line.overtime)}{n(line.bonus) > 0 && row("Bonus", line.bonus)}{n(line.allowances) > 0 && row("Allowances", line.allowances)}{row("Gross pay", line.gross, true)}
         </div>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 10, color: COLORS.textMute, textTransform: "uppercase", marginBottom: 2 }}>Pay details</div>
-          {kv(line.pay_type === "monthly" ? "Monthly salary" : line.pay_type === "daily" ? "Daily rate" : "Rate per hour", fmtMoney(line.rate))}
-          {line.pay_type !== "monthly" && kv(line.pay_type === "daily" ? "Days worked" : "Hours worked", String(line.units))}
-          {kv("Hours per week", e.hours_per_week ? String(e.hours_per_week) : "")}{kv("Paid by", e.pay_method || "EFT")}{kv("Bank", e.bank_name)}{kv("Account no.", e.bank_account ? "…" + String(e.bank_account).slice(-4) : "")}{kv("Tax year", ty ? String(ty) : "")}
+          <div className="ledger-serif" style={{ fontWeight: 700, marginBottom: 4 }}>Deductions</div>
+          {n(line.paye) > 0 && row("PAYE", line.paye)}{n(line.uif_emp) > 0 && row("UIF (employee)", line.uif_emp)}{n(line.other_deductions) > 0 && row("Other deductions", line.other_deductions)}{row("Total deductions", n(line.paye) + n(line.uif_emp) + n(line.other_deductions), true)}
         </div>
       </div>
-      <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 12 }}>
-        <thead><tr><th style={{ ...th, textAlign: "left" }}>Earnings</th><th style={{ ...th, textAlign: "right" }}>Qty</th><th style={{ ...th, textAlign: "right" }}>Rate</th><th style={{ ...th, textAlign: "right" }}>Amount</th></tr></thead>
-        <tbody>
-          {earn.map((x, i) => <tr key={i}><td style={cell}>{x.d}</td><td style={R}>{x.q || ""}</td><td style={R}>{x.r ? money(x.r) : ""}</td><td style={R}>{money(x.a)}</td></tr>)}
-          <tr><td style={{ ...cell, fontWeight: 700 }} colSpan={3}>Gross pay</td><td style={{ ...R, fontWeight: 700 }}>{money(line.gross)}</td></tr>
-          {reimb.map((x, i) => <tr key={"r" + i}><td style={cell} colSpan={3}>{x.label} <small style={{ color: COLORS.textMute }}>(non-taxable)</small></td><td style={R}>{money(x.amount)}</td></tr>)}
-        </tbody>
-      </table>
-      {fringe.length > 0 || n(line.med_er) > 0 || n(line.ret_er) > 0 ? <div style={{ fontSize: 11, color: COLORS.textMute, marginBottom: 10 }}>Taxable fringe benefits / employer-paid benefits included in tax: {fmtMoney(line.fringe)}</div> : null}
-      <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 12 }}>
-        <thead><tr><th style={{ ...th, textAlign: "left" }}>Deductions</th><th style={{ ...th, textAlign: "right" }}>Amount</th></tr></thead>
-        <tbody>
-          {ded.map((x, i) => <tr key={i}><td style={cell}>{x.d}</td><td style={R}>{money(x.a)}</td></tr>)}
-          {!ded.length && <tr><td style={cell} colSpan={2}><span style={{ color: COLORS.textMute }}>No deductions</span></td></tr>}
-          <tr><td style={{ ...cell, fontWeight: 700 }}>Total deductions</td><td style={{ ...R, fontWeight: 700 }}>{money(totDed)}</td></tr>
-        </tbody>
-      </table>
-      <div style={{ padding: "12px 14px", background: COLORS.greenSoft, borderRadius: 8, display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 700 }}><span>NET PAY</span><span className="ledger-mono">{fmtMoney(line.net)}</span></div>
-      <div style={{ display: "flex", gap: 24, marginTop: 14, fontSize: 11 }}>
-        {contrib.length > 0 && <div style={{ flex: 1 }}><div style={{ fontWeight: 700, marginBottom: 3 }}>Company contributions (not deducted from pay)</div>{contrib.map(([k, v]) => <div key={k} style={{ display: "flex", justifyContent: "space-between", borderBottom: `1px solid ${COLORS.line}`, padding: "2px 0" }}><span>{k}</span>{money(v)}</div>)}</div>}
-        <div style={{ flex: 1 }}><div style={{ fontWeight: 700, marginBottom: 3 }}>Year to date{ty ? ` (tax year ${ty}: Mar ${ty - 1} – Feb ${ty})` : ""}</div>{ytdRows.map(([k, v]) => <div key={k} style={{ display: "flex", justifyContent: "space-between", borderBottom: `1px solid ${COLORS.line}`, padding: "2px 0" }}><span>{k}</span>{money(v || 0)}</div>)}</div>
-        {leave && <div style={{ flex: "0 0 150px" }}><div style={{ fontWeight: 700, marginBottom: 3 }}>Leave (days)</div>{[["Annual balance", leave.balance], ["Taken this year", leave.taken], ["Sick taken", leave.sick]].map(([k, v]) => <div key={k} style={{ display: "flex", justifyContent: "space-between", borderBottom: `1px solid ${COLORS.line}`, padding: "2px 0" }}><span>{k}</span><span className="ledger-mono">{v}</span></div>)}</div>}
-      </div>
+      <div style={{ marginTop: 18, padding: "12px 14px", background: COLORS.greenSoft, borderRadius: 8, display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 700 }}><span>NET PAY</span><span className="ledger-mono">{fmtMoney(line.net)}</span></div>
+      {(n(line.uif_er) > 0 || n(line.sdl) > 0) && <div style={{ fontSize: 10, color: COLORS.textMute, marginTop: 10 }}>Employer contributions (not deducted from pay): UIF {fmtMoney(line.uif_er)}{n(line.sdl) > 0 ? ` · SDL ${fmtMoney(line.sdl)}` : ""}</div>}
     </div>
   );
 }
-
 
 export function PayrollSummaryDoc({ period, lines }) {
   const sum = k => lines.reduce((s, l) => s + n(l[k]), 0);
