@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "../supabaseClient";
+import { periodDates, inPeriod, periodText } from "./overtime.js";
 import { COLORS, Card, SectionTitle, StatBlock, Button, Th, Td, inputStyle, fmtMoney, toNum } from "../ui.jsx";
 
 const n = toNum;
@@ -16,10 +17,12 @@ export default function MyWorkModule({ userEmail, onPrint }) {
   const [slips, setSlips] = useState([]);
   const [runs, setRuns] = useState([]);
   const [vals, setVals] = useState({});
+  const [sd, setSd] = useState(26);
   const [msg, setMsg] = useState(null);
   const [loading, setLoading] = useState(true);
 
   async function load() {
+    const ps = await supabase.from("payroll_settings").select("period_start_day").limit(1).maybeSingle(); if (ps.data?.period_start_day) setSd(ps.data.period_start_day);
     const e = await supabase.from("employees").select("*").limit(1);
     const me = e.data?.[0] || null;
     setEmp(me);
@@ -30,9 +33,9 @@ export default function MyWorkModule({ userEmail, onPrint }) {
     setLoading(false);
   }
   useEffect(() => { load(); }, []);
-  useEffect(() => { const v = {}; sheets.filter(x => String(x.work_date).slice(0, 7) === period).forEach(x => { v[x.work_date] = String(x.qty); }); setVals(v); }, [sheets, period]);
+  useEffect(() => { const v = {}; sheets.filter(x => inPeriod(x.work_date, period, sd)).forEach(x => { v[x.work_date] = String(x.qty); }); setVals(v); }, [sheets, period, sd]);
 
-  const days = Array.from({ length: dim(period) }, (_, i) => `${period}-${String(i + 1).padStart(2, "0")}`);
+  const days = periodDates(period, sd);
   const unit = emp?.pay_type === "daily" ? "Days" : "Hours";
   const total = Object.values(vals).reduce((s, v) => s + n(v), 0);
   async function save() {

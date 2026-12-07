@@ -17,7 +17,7 @@ export const DEFAULT_PAYE = {
 };
 
 export const DEFAULT_SETTINGS = {
-  uif_emp_pct: 1, uif_er_pct: 1, uif_cap: 17712, sdl_pct: 0, paye: DEFAULT_PAYE,
+  period_start_day: 26, uif_emp_pct: 1, uif_er_pct: 1, uif_cap: 17712, sdl_pct: 0, paye: DEFAULT_PAYE,
   med_credit_main: 376, med_credit_extra: 254, ret_cap_pct: 27.5, ret_cap_amt: 430000,
 };
 

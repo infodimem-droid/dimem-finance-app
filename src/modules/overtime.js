@@ -40,4 +40,21 @@ export function splitTimesheet(emp, rows, holidays) {
   out.normalUnits = r2(out.normalUnits);
   return out;
 }
-export const monthRows = (sheets, empId, period) => (sheets || []).filter(x => x.employee_id === empId && String(x.work_date).slice(0, 7) === period);
+// ---- payroll period: "2026-12" with start day 26 = 26 Nov 2026 to 25 Dec 2026. Start day 1 = the calendar month.
+const pad = v => String(v).padStart(2, "0");
+export const cleanStartDay = v => { const x = Math.round(Number(v)); return x >= 2 && x <= 28 ? x : 1; };
+export function periodRange(period, startDay) {
+  const [y, m] = String(period).split("-").map(Number), sd = cleanStartDay(startDay);
+  if (sd === 1) return { from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}` };
+  const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+  return { from: `${py}-${pad(pm)}-${pad(sd)}`, to: `${y}-${pad(m)}-${pad(sd - 1)}` };
+}
+export function periodDates(period, startDay) {
+  const { from, to } = periodRange(period, startDay), out = [];
+  const d = new Date(`${from}T12:00:00Z`), end = new Date(`${to}T12:00:00Z`);
+  while (d <= end) { out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); }
+  return out;
+}
+export const periodText = (period, startDay) => { const r = periodRange(period, startDay); return `${r.from} to ${r.to}`; };
+export const inPeriod = (date, period, startDay) => { const r = periodRange(period, startDay), d = String(date).slice(0, 10); return d >= r.from && d <= r.to; };
+export const monthRows = (sheets, empId, period, startDay) => (sheets || []).filter(x => x.employee_id === empId && inPeriod(x.work_date, period, startDay));

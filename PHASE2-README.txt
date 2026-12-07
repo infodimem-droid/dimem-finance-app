@@ -236,3 +236,7 @@ SQL (own new Supabase query, after phase9): supabase/phase10.sql
 5. PURCHASING (new tab): purchase orders per supplier and project, "Fill from project cost sheet", print / e-mail, status Draft > Ordered > Received > Paid. Open POs count as committed cost. Payroll: "Allocate labour to projects" books each employee's timesheet labour (incl. overtime) to the project chosen on the timesheet.
 6. BANK: Bank Inbox now shows connection status, last sync, imported / unmatched / warnings, and matches payments to invoices (client + exact amount), purchase orders and payroll net pay. Matched items are posted automatically (switch on the status card) and the invoice / PO is marked paid. Unmatched items wait in "To review". The Dashboard has a Bank connection card.
    IMPORTANT: the bank feed only works after the Phase 2h bank steps above are done (phase8.sql, Google Apps Script in acc.dimem@gmail.com with a 5-minute trigger). Matching runs when someone opens the app (it is not a server job).
+
+
+PAYROLL PERIOD START DAY (phase 11)
+- Run supabase/phase11.sql. Then HR & Payroll > Payroll settings > "Payroll period starts on day" (default 26: 26 Nov - 25 Dec = December payroll; 1 = calendar month). Timesheets, payroll fill, labour allocation, payslip and My Work all follow it.

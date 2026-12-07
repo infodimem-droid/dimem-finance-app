@@ -5,7 +5,7 @@ import { calcPayslip, DEFAULT_SETTINGS, DEFAULT_PAYE, round2, taxYearOf, taxYear
 import { Employees, EmployerDetails, ItemsEditor } from "./hrEmployees.jsx";
 import { ReportsTab } from "./paydocs.jsx";
 import { leaveBalance } from "./payrollDocs.js";
-import { dayKind, KIND_TAG, splitTimesheet, monthRows } from "./overtime.js";
+import { dayKind, KIND_TAG, splitTimesheet, monthRows, periodDates, periodText, inPeriod, cleanStartDay } from "./overtime.js";
 import { Deductions, dueDeductions } from "./hrDeductions.jsx";
 
 const CATEGORIES = { "Permanent Employee": "Permanent Employee", "Temporary/project-based Employee": "Temporary/project-based Employee", "Casual Employee": "Casual Employee" };
@@ -76,7 +76,7 @@ export default function HRModule({ canEdit, addTransaction, onPrint, onSend, use
       {msg && <div style={{ background: COLORS.greenSoft, border: `1px solid ${COLORS.green}`, borderRadius: 10, padding: "8px 12px", fontSize: 13, display: "flex", justifyContent: "space-between" }}><span>{msg}</span><button onClick={() => setMsg(null)} style={{ border: 0, background: "none", cursor: "pointer" }}>✕</button></div>}
       {view === "employees" && <Employees employees={employees} canEdit={canEdit} reload={load} setMsg={setMsg} />}
       {view === "leave" && <Leave employees={employees} leave={leave} canEdit={canEdit} reload={load} setMsg={setMsg} />}
-      {view === "timesheet" && <Timesheets employees={employees} sheets={sheets} holidays={holidaySet} projects={projects} canEdit={canEdit} reload={load} setMsg={setMsg} onPrint={onPrint} />}
+      {view === "timesheet" && <Timesheets employees={employees} sheets={sheets} holidays={holidaySet} projects={projects} settings={eff} canEdit={canEdit} reload={load} setMsg={setMsg} onPrint={onPrint} />}
       {view === "payroll" && (openRun
         ? <RunDetail run={runs.find(r => r.id === openRun)} sheets={sheets} holidays={holidaySet} projects={projects} deds={deds} employees={employees} settings={eff} canEdit={canEdit} onBack={() => { setOpenRun(null); load(); }} addTransaction={addTransaction} onPrint={onPrint} onSend={onSend} setMsg={setMsg} reload={load} leaveRecs={leave} />
         : <RunList runs={runs} sheets={sheets} holidays={holidaySet} deds={deds} dedHist={dedHist} employees={employees} settings={eff} canEdit={canEdit} onOpen={setOpenRun} reload={load} setMsg={setMsg} />)}
@@ -149,7 +149,7 @@ function RunList({ runs, sheets, holidays, deds, dedHist, employees, settings, c
     const { data: run, error } = await supabase.from("payroll_runs").insert({ period, status: "draft", pay_date: lastWorkday(period) }).select().single();
     if (error) { setMsg("Could not create payroll: " + error.message); return; }
     const rows = active.map(e => {
-      const mr = monthRows(sheets, e.id, period), sp = splitTimesheet(e, mr, holidays);
+      const mr = monthRows(sheets, e.id, period, settings.period_start_day), sp = splitTimesheet(e, mr, holidays);
       const items = (Array.isArray(e.recurring) ? e.recurring : []).map(i => ({ ...i, id: i.id || Math.random().toString(36).slice(2) }));
       dueDeductions(deds, dedHist, e.id, period).forEach(d => items.push(d));
       const c = calcPayslip(e, { ...(e.pay_type !== "monthly" && mr.length ? { units: sp.normalUnits } : {}), overtime: sp.amount, items }, settings);
@@ -207,7 +207,7 @@ function RunDetail({ run, sheets, holidays, projects, deds, employees, settings,
     const { data: ps } = ids.length ? await supabase.from("payslips").select("*").eq("employee_id", l.employee_id).in("run_id", ids) : { data: [] };
     const ytd = (ps || []).filter(x => x.id !== l.id).map(x => ({ ...x, period: per[x.run_id] })).concat([{ ...l, period: run.period }]);
     const emp = employees.find(e => e.id === l.employee_id);
-    const target = { type: "payslip", payload: { period: periodLabel(run.period), periodKey: run.period, payDate, line: l, employee: emp, ytd, leave: emp ? leaveBalance(emp, leaveRecs || [], Number(run.period.slice(0, 4)), lastWorkday(run.period)) : null } };
+    const target = { type: "payslip", payload: { period: periodLabel(run.period), periodRange: settings.period_start_day > 1 ? periodText(run.period, settings.period_start_day) : "", periodKey: run.period, payDate, line: l, employee: emp, ytd, leave: emp ? leaveBalance(emp, leaveRecs || [], Number(run.period.slice(0, 4)), lastWorkday(run.period)) : null } };
     if (send) onSend({ kind: "payslip", ref: periodLabel(run.period), clientName: l.employee_name, clientEmail: emp?.email || "", project: periodLabel(run.period), printTarget: target, filename: `Payslip ${l.employee_name} ${run.period}` });
     else onPrint(target);
   }
@@ -229,7 +229,7 @@ function RunDetail({ run, sheets, holidays, projects, deds, employees, settings,
     let cnt = 0;
     setLines(ls => ls.map(l => {
       const e = employees.find(x => x.id === l.employee_id);
-      const mr = monthRows(sheets, l.employee_id, run.period);
+      const mr = monthRows(sheets, l.employee_id, run.period, settings.period_start_day);
       if (!e || !mr.length) return l;
       const sp = splitTimesheet(e, mr, holidays);
       cnt++; return recalc({ ...l, ...(l.pay_type !== "monthly" ? { units: sp.normalUnits } : {}), overtime: sp.amount, ot_lines: sp.lines, ot_hours: sp.hours });
@@ -242,7 +242,7 @@ function RunDetail({ run, sheets, holidays, projects, deds, employees, settings,
     const rows = [];
     for (const l of lines) {
       const e = employees.find(x => x.id === l.employee_id); if (!e) continue;
-      const mr = monthRows(sheets, l.employee_id, run.period).filter(x => x.project_id);
+      const mr = monthRows(sheets, l.employee_id, run.period, settings.period_start_day).filter(x => x.project_id);
       const byP = {}; mr.forEach(x => { (byP[x.project_id] = byP[x.project_id] || []).push(x); });
       for (const [pid, rs] of Object.entries(byP)) {
         const sp = splitTimesheet(e, rs, holidays), p = projects.find(x => x.id === pid); if (!p) continue;
@@ -322,7 +322,7 @@ function PayrollSettings({ holidays, settings, existing, canEdit, reload, setMsg
   async function save() {
     let paye;
     try { paye = JSON.parse(s.payeText); if (!Array.isArray(paye.brackets) || !paye.rebates) throw new Error("bad"); } catch (e) { setMsg("The tax table text is not valid. Reset it or fix it."); return; }
-    const row = { uif_emp_pct: n(s.uif_emp_pct), uif_er_pct: n(s.uif_er_pct), uif_cap: n(s.uif_cap), sdl_pct: n(s.sdl_pct), med_credit_main: n(s.med_credit_main), med_credit_extra: n(s.med_credit_extra), ret_cap_pct: n(s.ret_cap_pct), ret_cap_amt: n(s.ret_cap_amt), paye };
+    const row = { period_start_day: cleanStartDay(s.period_start_day), uif_emp_pct: n(s.uif_emp_pct), uif_er_pct: n(s.uif_er_pct), uif_cap: n(s.uif_cap), sdl_pct: n(s.sdl_pct), med_credit_main: n(s.med_credit_main), med_credit_extra: n(s.med_credit_extra), ret_cap_pct: n(s.ret_cap_pct), ret_cap_amt: n(s.ret_cap_amt), paye };
     const { error } = existing?.id ? await supabase.from("payroll_settings").update(row).eq("id", existing.id) : await supabase.from("payroll_settings").insert(row);
     if (error) setMsg("Save failed: " + error.message); else { setMsg("Payroll settings saved."); reload(); }
   }
@@ -331,6 +331,7 @@ function PayrollSettings({ holidays, settings, existing, canEdit, reload, setMsg
     <Card>
       <SectionTitle sub="Tax rules change every March. The defaults below are the SARS 2026/27 figures — update them each tax year.">Payroll settings</SectionTitle>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 100%" }}><Label>Payroll period starts on day (1 = calendar month)</Label><input data-testid="period-start" disabled={!canEdit} type="number" min="1" max="28" style={{ ...inputStyle, width: 120 }} value={s.period_start_day ?? 26} onChange={e => setS({ ...s, period_start_day: e.target.value })} /><div style={{ fontSize: 12, color: COLORS.textMute, marginTop: 4 }}>With {cleanStartDay(s.period_start_day)}: the {periodText("2026-12", s.period_start_day)} timesheet days make up the December 2026 payroll. A payroll is named after the month in which the period ends. Change this any time — existing payslips are not altered.</div></div>
         <F label="UIF employee %" f="uif_emp_pct" /><F label="UIF employer %" f="uif_er_pct" /><F label="UIF monthly earnings ceiling (R)" f="uif_cap" /><F label="SDL % (0 if payroll under R500 000 a year)" f="sdl_pct" /><F label="Medical credit – main member (R/month)" f="med_credit_main" /><F label="Medical credit – each extra dependant (R/month)" f="med_credit_extra" /><F label="Retirement deduction cap %" f="ret_cap_pct" /><F label="Retirement deduction cap (R/year)" f="ret_cap_amt" />
       </div>
       <div style={{ height: 12 }} /><Label>PAYE tax table (brackets and rebates, annual)</Label>
@@ -355,7 +356,7 @@ function Holidays({ holidays, canEdit, reload, setMsg }) {
 }
 
 // ---------------- Printable documents ----------------
-export function PayslipDoc({ period, periodKey, payDate, line, employee, ytd, leave }) {
+export function PayslipDoc({ period, periodRange, periodKey, payDate, line, employee, ytd, leave }) {
   const e = employee || {};
   const items = Array.isArray(line.items) ? line.items : [];
   const cell = { padding: "4px 6px", borderBottom: `1px solid ${COLORS.line}`, fontSize: 11.5 };
@@ -392,7 +393,7 @@ export function PayslipDoc({ period, periodKey, payDate, line, employee, ytd, le
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
         <div className="ledger-serif" style={{ fontSize: 22, fontWeight: 700 }}>Payslip</div>
-        <div style={{ fontSize: 12, color: COLORS.textMute }}>Pay period: <b style={{ color: COLORS.ink }}>{period}</b>{payDate ? <> · Pay date: <b style={{ color: COLORS.ink }}>{payDate}</b></> : null}</div>
+        <div style={{ fontSize: 12, color: COLORS.textMute }}>Pay period: <b style={{ color: COLORS.ink }}>{period}</b>{periodRange ? <> ({periodRange})</> : null}{payDate ? <> · Pay date: <b style={{ color: COLORS.ink }}>{payDate}</b></> : null}</div>
       </div>
       <div style={{ display: "flex", gap: 24, margin: "12px 0 14px", paddingBottom: 10, borderBottom: `1px solid ${COLORS.line}` }}>
         <div style={{ flex: 1 }}>
@@ -456,7 +457,8 @@ export function PayrollSummaryDoc({ period, lines }) {
 }
 
 // ---------------- Timesheets ----------------
-function Timesheets({ employees, sheets, holidays, projects, canEdit, reload, setMsg, onPrint }) {
+function Timesheets({ employees, sheets, holidays, projects, settings, canEdit, reload, setMsg, onPrint }) {
+  const sd = settings?.period_start_day;
   const now = new Date();
   const [period, setPeriod] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
   const active = employees.filter(e => e.status === "Active" || sheets.some(x => x.employee_id === e.id));
@@ -469,18 +471,18 @@ function Timesheets({ employees, sheets, holidays, projects, canEdit, reload, se
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
     const v = {}, o = {}, p = {}, nt = {};
-    sheets.filter(x => x.employee_id === empId && String(x.work_date).slice(0, 7) === period).forEach(x => { v[x.work_date] = String(x.qty); o[x.work_date] = n(x.ot_qty) ? String(x.ot_qty) : ""; p[x.work_date] = x.project_id || ""; nt[x.work_date] = x.note || ""; });
+    sheets.filter(x => x.employee_id === empId && inPeriod(x.work_date, period, sd)).forEach(x => { v[x.work_date] = String(x.qty); o[x.work_date] = n(x.ot_qty) ? String(x.ot_qty) : ""; p[x.work_date] = x.project_id || ""; nt[x.work_date] = x.note || ""; });
     setVals(v); setOts(o); setPrj(p); setNotes(nt); setDirty(false);
   }, [empId, period, sheets]);
   const unit = emp?.pay_type === "daily" ? "Days" : "Hours";
-  const days = Array.from({ length: daysIn(period) }, (_, i) => i + 1);
-  const curRows = () => days.map(d => iso(period, d)).filter(k => n(vals[k]) > 0 || n(ots[k]) > 0).map(k => ({ work_date: k, qty: vals[k], ot_qty: ots[k] }));
+  const days = periodDates(period, sd); // full ISO dates
+  const curRows = () => days.filter(k => n(vals[k]) > 0 || n(ots[k]) > 0).map(k => ({ work_date: k, qty: vals[k], ot_qty: ots[k] }));
   const sp = emp ? splitTimesheet(emp, curRows(), holidays) : null;
   const amount = emp && emp.pay_type !== "monthly" ? round2(sp.normalUnits * n(emp.rate)) : null;
   async function save() {
     const rows = [], del = [];
     days.forEach(d => {
-      const k = iso(period, d), q = n(vals[k]), o = n(ots[k]);
+      const k = d, q = n(vals[k]), o = n(ots[k]);
       if ((q > 0 || o > 0 || notes[k]) && (vals[k] !== undefined || ots[k] !== undefined || notes[k])) rows.push({ employee_id: empId, work_date: k, qty: q, ot_qty: o, project_id: prj[k] || null, note: notes[k] || "" });
       else del.push(k);
     });
@@ -492,9 +494,9 @@ function Timesheets({ employees, sheets, holidays, projects, canEdit, reload, se
   const setOt = (k, v) => { setOts(x => ({ ...x, [k]: v })); setDirty(true); };
   const setP = (k, v) => { setPrj(x => ({ ...x, [k]: v })); setDirty(true); };
   const setNote = (k, v) => { setNotes(x => ({ ...x, [k]: v })); setDirty(true); };
-  const fillWeekdays = () => { const v = { ...vals }; days.forEach(d => { const k = iso(period, d); if (dayKind(k, holidays) === "weekday" && (v[k] === undefined || v[k] === "")) v[k] = emp?.pay_type === "daily" ? "1" : "8"; }); setVals(v); setDirty(true); };
-  const printIt = () => onPrint({ type: "timesheet", payload: { period: periodLabel(period), employee: emp, unit, rows: days.filter(d => n(vals[iso(period, d)]) > 0 || n(ots[iso(period, d)]) > 0 || notes[iso(period, d)]).map(d => { const k = iso(period, d); return { date: k, dow: DOW[new Date(`${k}T12:00:00`).getDay()], qty: n(vals[k]), ot: n(ots[k]), tag: KIND_TAG[dayKind(k, holidays)], note: notes[k] || "" }; }), total: sp.normalUnits, amount, overtime: sp } });
-  const overview = employees.filter(e => e.status === "Active").map(e => { const s2 = splitTimesheet(e, monthRows(sheets, e.id, period), holidays); return { e, s2, has: monthRows(sheets, e.id, period).length > 0 }; });
+  const fillWeekdays = () => { const v = { ...vals }; days.forEach(d => { const k = d; if (dayKind(k, holidays) === "weekday" && (v[k] === undefined || v[k] === "")) v[k] = emp?.pay_type === "daily" ? "1" : "8"; }); setVals(v); setDirty(true); };
+  const printIt = () => onPrint({ type: "timesheet", payload: { period: periodLabel(period) + (cleanStartDay(sd) > 1 ? " (" + periodText(period, sd) + ")" : ""), employee: emp, unit, rows: days.filter(d => n(vals[d]) > 0 || n(ots[d]) > 0 || notes[d]).map(d => { const k = d; return { date: k, dow: DOW[new Date(`${k}T12:00:00`).getDay()], qty: n(vals[k]), ot: n(ots[k]), tag: KIND_TAG[dayKind(k, holidays)], note: notes[k] || "" }; }), total: sp.normalUnits, amount, overtime: sp } });
+  const overview = employees.filter(e => e.status === "Active").map(e => { const s2 = splitTimesheet(e, monthRows(sheets, e.id, period, sd), holidays); return { e, s2, has: monthRows(sheets, e.id, period, sd).length > 0 }; });
   return (
     <>
       <Card>
@@ -504,7 +506,7 @@ function Timesheets({ employees, sheets, holidays, projects, canEdit, reload, se
             <option value="">Select employee…</option>{active.map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}
           </select>
           <input type="month" style={{ ...inputStyle, width: 170 }} value={period} onChange={e => setPeriod(e.target.value)} />
-          {emp && <span style={{ fontSize: 12, color: COLORS.textMute }}>{PAY_TYPES[emp.pay_type]} · {fmtMoney(emp.rate)} · normal hourly rate {fmtMoney(sp.rate)}</span>}
+          <span style={{ fontSize: 12, color: COLORS.textMute }}>Period: {periodText(period, sd)}</span>{emp && <span style={{ fontSize: 12, color: COLORS.textMute }}>{PAY_TYPES[emp.pay_type]} · {fmtMoney(emp.rate)} · normal hourly rate {fmtMoney(sp.rate)}</span>}
         </div>
         {!emp ? <div style={{ color: COLORS.textMute, fontSize: 13 }}>Choose an employee to fill in the timesheet.</div> : (
           <>
@@ -523,7 +525,7 @@ function Timesheets({ employees, sheets, holidays, projects, canEdit, reload, se
             </div>
             <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr><Th>Date</Th><Th>Day</Th><Th right>{unit}</Th><Th right>Overtime hours</Th><Th>Project</Th><Th>Note</Th></tr></thead>
-              <tbody>{days.map(d => { const k = iso(period, d); const dow = new Date(`${k}T12:00:00`).getDay(); const kind = dayKind(k, holidays); const we = kind !== "weekday";
+              <tbody>{days.map(d => { const k = d; const dow = new Date(`${k}T12:00:00`).getDay(); const kind = dayKind(k, holidays); const we = kind !== "weekday";
                 return (<tr key={k} style={{ background: we ? COLORS.paperDark : "transparent" }}>
                   <Td><span className="ledger-mono">{k}</span></Td><Td>{DOW[dow]}{we && <div style={{ fontSize: 10, color: COLORS.brass, fontWeight: 600 }}>{KIND_TAG[kind]}</div>}</Td>
                   <Td right><input data-testid="ts-qty" disabled={!canEdit} inputMode="decimal" style={{ ...inputStyle, width: 80, textAlign: "right", padding: "4px 6px" }} value={vals[k] ?? ""} onChange={e => set(k, e.target.value)} /></Td>
@@ -535,7 +537,7 @@ function Timesheets({ employees, sheets, holidays, projects, canEdit, reload, se
         )}
       </Card>
       <Card>
-        <SectionTitle sub={`All active employees – ${periodLabel(period)}`}>Month overview</SectionTitle>
+        <SectionTitle sub={`All active employees – ${periodLabel(period)} (${periodText(period, sd)})`}>Period overview</SectionTitle>
         <table style={{ width: "100%", borderCollapse: "collapse" }}><thead><tr><Th>Employee</Th><Th>Pay type</Th><Th right>Normal</Th><Th right>OT 1.5×</Th><Th right>OT 2×</Th><Th right>Overtime pay</Th></tr></thead>
           <tbody>{overview.map(({ e, s2, has }) => <tr key={e.id}><Td><a href="#o" onClick={ev => { ev.preventDefault(); setEmpId(e.id); }} style={{ color: COLORS.brass, fontWeight: 600 }}>{e.full_name}</a></Td><Td>{PAY_TYPES[e.pay_type]}</Td><Td right>{has ? `${s2.normalUnits} ${e.pay_type === "daily" ? "days" : "h"}` : "—"}</Td><Td right>{has ? round2(s2.h15) : "—"}</Td><Td right>{has ? round2(s2.h2) : "—"}</Td><Td right>{has && s2.amount ? fmtMoney(s2.amount) : "—"}</Td></tr>)}
             {!overview.length && <tr><Td><span style={{ color: COLORS.textMute }}>No active employees.</span></Td></tr>}</tbody></table>
