@@ -1003,7 +1003,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
             <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.2, color: COLORS.ink }}>The Ledger</div>
-            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-12 (8 Dec)</div>
+            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-14 (8 Dec)</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -1199,7 +1199,8 @@ function LineItemsEditor({ items, setItems, layout, setLayout }) {
       {hasSections && setLayout && (
         <div style={{ marginTop: 12, padding: "10px 12px", border: `1px solid ${COLORS.line}`, borderRadius: 10, background: COLORS.field, fontSize: 13 }}>
           <div style={{ fontWeight: 600, marginBottom: 6 }}>How the printed document shows the sections</div>
-          <label style={{ display: "flex", gap: 6, marginBottom: 4 }}><input type="radio" checked={layout !== "sections"} onChange={() => setLayout("detailed")} />Full detail – every item with its price, a total after each section, then a summary of sections</label>
+          <label style={{ display: "flex", gap: 6, marginBottom: 4 }}><input type="radio" checked={layout !== "sections" && layout !== "compact"} onChange={() => setLayout("detailed")} />Full detail – every item with its price, a total after each section, then a summary of sections</label>
+          <label style={{ display: "flex", gap: 6, marginBottom: 4 }}><input type="radio" checked={layout === "compact"} onChange={() => setLayout("compact")} />Compact – one line per section: the section name, quantity 1 and the section price. All details, section totals and the summary are hidden. Your items stay saved, so you can switch back at any time.</label>
           <label style={{ display: "flex", gap: 6 }}><input type="radio" checked={layout === "sections"} onChange={() => setLayout("sections")} />Sections only – just each section title with its price (item prices are hidden from the client)</label>
         </div>
       )}
@@ -1213,11 +1214,23 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
   const groups = groupSections(list);
   const sectioned = list.some(it => it.type === "section");
   const sectionsOnly = sectioned && layout === "sections";
+  const compact = sectioned && layout === "compact"; // one plain line per section: title, qty 1, section price
   const td = { padding: "10px 6px" };
   const R = { textAlign: "right" };
   const keep = { breakInside: "avoid", pageBreakInside: "avoid" };
   const rowsOut = [];
   groups.forEach((g, gi) => {
+    if (compact && g.title !== null) {
+      rowsOut.push(
+        <tr key={"c" + g.id + gi} style={{ ...keep, borderBottom: `1px solid ${COLORS.line}` }}>
+          <td style={td}>{g.title || "—"}</td>
+          <td style={{ ...td, ...R }} className="ledger-mono">1</td>
+          <td style={{ ...td, ...R }} className="ledger-mono">{fmtMoney(g.total)}</td>
+          <td style={{ ...td, ...R }} className="ledger-mono">{fmtMoney(g.total)}</td>
+        </tr>
+      );
+      return;
+    }
     if (g.title !== null) {
       rowsOut.push(
         <tr key={"h" + g.id + gi} style={{ ...keep, background: COLORS.paperDark }}>
@@ -1253,7 +1266,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
   });
   // Summary of sections (only when there is more than one section, and not already the whole table)
   const named = groups.filter(g => g.title !== null);
-  const showSummary = sectioned && !sectionsOnly && named.length > 1;
+  const showSummary = sectioned && !sectionsOnly && !compact && named.length > 1;
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
       <thead style={{ display: "table-header-group" }}>
@@ -1279,7 +1292,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
           </>
         )}
       </tbody>
-      <tfoot>
+      <tfoot style={{ display: "table-row-group" }}>
         <tr>
           <td colSpan={3} style={{ padding: "10px 6px", textAlign: "right", fontWeight: vatRegistered ? 400 : 700 }}>{vatRegistered ? "Subtotal" : (totalLabel || "Total")}</td>
           <td style={{ padding: "10px 6px", textAlign: "right", fontWeight: vatRegistered ? 400 : 700 }} className="ledger-mono">{fmtMoney(total)}</td>
