@@ -535,7 +535,7 @@ export function SteelQuoteDoc({ est, vatRate, validDays, terms }) {
       <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>Project: {est.name}</div>
       {est.scope && <div style={{ fontSize: 12, whiteSpace: "pre-line", marginBottom: 12 }}>{est.scope}</div>}
       <div style={{ ...lead, fontSize: 11, color: COLORS.textMute, textTransform: "uppercase", borderBottom: `1px solid ${COLORS.textMute}` }}><span>Description</span><span>Amount{vatRate > 0 ? " (excl. VAT)" : ""}</span></div>
-      {est.secs.map((s, i) => <div key={i} style={lead}><b>{i + 1}. {s.name.toUpperCase()}</b><span className="ledger-mono">{fmtMoney(t.secs[i])}</span></div>)}
+      {est.secs.map((s, i) => <div key={i} style={lead}><b>{i + 1}. {sentenceCase(s.name)}</b><span className="ledger-mono">{fmtMoney(t.secs[i])}</span></div>)}
       {vatRate > 0 && <div style={lead}><b>SUBTOTAL</b><b className="ledger-mono">{fmtMoney(t.sell)}</b></div>}
       {vatRate > 0 && <div style={lead}><span>VAT ({vatRate}%)</span><span className="ledger-mono">{fmtMoney(t.vat)}</span></div>}
       <div style={{ ...lead, fontSize: 16 }}><b>TOTAL</b><b className="ledger-mono">{fmtMoney(t.final)}</b></div>

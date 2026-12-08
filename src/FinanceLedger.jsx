@@ -1003,7 +1003,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
             <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.2, color: COLORS.ink }}>The Ledger</div>
-            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-14 (8 Dec)</div>
+            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-15 (8 Dec)</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -1223,7 +1223,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
     if (compact && g.title !== null) {
       rowsOut.push(
         <tr key={"c" + g.id + gi} style={{ ...keep, borderBottom: `1px solid ${COLORS.line}` }}>
-          <td style={td}>{g.title || "—"}</td>
+          <td style={{ ...td, fontWeight: 700 }}>{sentenceCase(g.title) || "—"}</td>
           <td style={{ ...td, ...R }} className="ledger-mono">1</td>
           <td style={{ ...td, ...R }} className="ledger-mono">{fmtMoney(g.total)}</td>
           <td style={{ ...td, ...R }} className="ledger-mono">{fmtMoney(g.total)}</td>
@@ -1234,7 +1234,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
     if (g.title !== null) {
       rowsOut.push(
         <tr key={"h" + g.id + gi} style={{ ...keep, background: COLORS.paperDark }}>
-          <td colSpan={sectionsOnly ? 3 : 4} style={{ padding: "9px 6px", fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", fontSize: 12 }}>{g.title || "—"}</td>
+          <td colSpan={sectionsOnly ? 3 : 4} style={{ padding: "9px 6px", fontWeight: 700, fontSize: 13 }}>{sentenceCase(g.title) || "—"}</td>
           {sectionsOnly && <td style={{ padding: "9px 6px", ...R, fontWeight: 700 }} className="ledger-mono">{fmtMoney(g.total)}</td>}
         </tr>
       );
@@ -1246,7 +1246,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
         } else {
           rowsOut.push(
             <tr key={it.id} style={{ ...keep, borderBottom: `1px solid ${COLORS.line}` }}>
-              <td style={td}>{it.description || "—"}</td>
+              <td style={td}>{sentenceCase(it.description) || "—"}</td>
               <td style={{ ...td, ...R }} className="ledger-mono">{fmtQtyShown(it.quantity)}{it.unit ? <span style={{ fontSize: 10, marginLeft: 3, fontFamily: "inherit", color: COLORS.textMute }}>{it.unit}</span> : null}</td>
               <td style={{ ...td, ...R }} className="ledger-mono">{fmtMoney(toNum(it.unitPrice))}</td>
               <td style={{ ...td, ...R }} className="ledger-mono">{fmtMoney(toNum(it.quantity) * toNum(it.unitPrice))}</td>
@@ -1257,7 +1257,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
       if (g.title !== null) {
         rowsOut.push(
           <tr key={"t" + g.id + gi} style={{ ...keep, borderTop: `1px solid ${COLORS.ink}` }}>
-            <td colSpan={3} style={{ padding: "8px 6px", ...R, fontWeight: 700, fontSize: 12 }}>Total – {g.title || "section"}</td>
+            <td colSpan={3} style={{ padding: "8px 6px", ...R, fontWeight: 700, fontSize: 12 }}>Total – {sentenceCase(g.title) || "section"}</td>
             <td style={{ padding: "8px 6px", ...R, fontWeight: 700 }} className="ledger-mono">{fmtMoney(g.total)}</td>
           </tr>
         );
@@ -1282,10 +1282,10 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
         {rowsOut}
         {showSummary && (
           <>
-            <tr style={{ ...keep, background: COLORS.paperDark }}><td colSpan={4} style={{ padding: "9px 6px", fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", fontSize: 12 }}>Summary of sections</td></tr>
+            <tr style={{ ...keep, background: COLORS.paperDark }}><td colSpan={4} style={{ padding: "9px 6px", fontWeight: 700, fontSize: 13 }}>Summary of sections</td></tr>
             {named.map((g, i) => (
               <tr key={"s" + g.id + i} style={{ ...keep, borderBottom: `1px solid ${COLORS.line}` }}>
-                <td colSpan={3} style={{ padding: "6px" }}>{g.title}</td>
+                <td colSpan={3} style={{ padding: "6px" }}>{sentenceCase(g.title)}</td>
                 <td style={{ padding: "6px", ...R }} className="ledger-mono">{fmtMoney(g.total)}</td>
               </tr>
             ))}
