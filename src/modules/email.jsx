@@ -1,3 +1,4 @@
+import { printTitle } from "../printTitle.js";
 import React, { useState, useEffect } from "react";
 import { supabase } from "../supabaseClient";
 import { useBranding } from "../branding.jsx";
@@ -45,7 +46,7 @@ export function EmailDialog({ target, templates, userEmail, makePdf, onClose }) 
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);
   const [logId, setLogId] = useState(null);
-  const fname = (target.filename || `${KINDS[kind]} ${target.ref || ""}`).replace(/[^A-Za-z0-9 ._-]+/g, "").trim() + ".pdf";
+  const fname = ((target.printTarget && !["invoice", "quote"].includes(target.printTarget.type) && printTitle(target.printTarget)) || target.filename || `${KINDS[kind]} ${target.ref || ""}`).replace(/[^A-Za-z0-9 ._-]+/g, "").trim() + ".pdf";
 
   async function pdf() { return makePdf(target.printTarget); }
   async function log(method) {

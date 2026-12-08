@@ -1,3 +1,4 @@
+import { printTitle } from "./printTitle.js";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import Papa from "papaparse";
 import {
@@ -300,9 +301,7 @@ const [authChecked, setAuthChecked] = useState(false);
       const clientName = (record.clientInfo && record.clientInfo.name) || record.client || "Document";
       const ref = record.reference || "";
       document.title = ref ? `${clientName} - ${ref}` : clientName;
-    } else if (printTarget.type === "clientStatement") {
-      document.title = `Statement ${printTarget.payload.client || ""}`.trim();
-    }
+    } else { const nm = printTitle(printTarget); if (nm) document.title = nm; }
     const t = setTimeout(() => window.print(), 80);
     const handleAfterPrint = () => { setPrintTarget(null); document.title = originalTitle; };
     window.addEventListener("afterprint", handleAfterPrint);
@@ -1004,7 +1003,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
             <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.2, color: COLORS.ink }}>The Ledger</div>
-            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-11 (8 Dec)</div>
+            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-12 (8 Dec)</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
