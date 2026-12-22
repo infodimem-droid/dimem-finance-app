@@ -1,3 +1,5 @@
+import { TermsPages } from './modules/termsDoc.jsx';
+import { buildTermsBlocks, DEFAULT_TERMS_TEXT, DEFAULT_PLAN, NEW_DRAW_TEXT, clonePlan } from './terms.js';
 import { printTitle } from "./printTitle.js";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import Papa from "papaparse";
@@ -213,6 +215,7 @@ const [authChecked, setAuthChecked] = useState(false);
         status: q.status,
         items: q.items,
         layout: q.layout,
+        terms: q.terms || null,
         amount: q.amount,
       })));
     }
@@ -397,7 +400,7 @@ const [authChecked, setAuthChecked] = useState(false);
   }
   async function addQuote(q) {
     const reference = generateReference("SQ", quotes);
-    const cleaned = { reference, client_name: q.client, client_info: q.clientInfo, project: q.project, issue_date: q.issueDate, valid_until: q.validUntil, status: q.status, items: q.items, layout: q.layout || "detailed", amount: q.amount, project_id: q.projectId || null };
+    const cleaned = { reference, client_name: q.client, client_info: q.clientInfo, project: q.project, issue_date: q.issueDate, valid_until: q.validUntil, status: q.status, items: q.items, layout: q.layout || "detailed", amount: q.amount, project_id: q.projectId || null, terms: q.terms || null };
     const { error } = await supabase.from('quotes').insert(cleaned);
     if (!error) fetchQuotes();
   }
@@ -413,7 +416,7 @@ const [authChecked, setAuthChecked] = useState(false);
     return reference;
   }
   async function updateQuote(id, data) {
-    const cleaned = { client_name: data.client, client_info: data.clientInfo, project: data.project, issue_date: data.issueDate, valid_until: data.validUntil, status: data.status, items: data.items, layout: data.layout || "detailed", amount: data.amount, project_id: data.projectId || null };
+    const cleaned = { client_name: data.client, client_info: data.clientInfo, project: data.project, issue_date: data.issueDate, valid_until: data.validUntil, status: data.status, items: data.items, layout: data.layout || "detailed", amount: data.amount, project_id: data.projectId || null, terms: data.terms || null };
     const { error } = await supabase.from('quotes').update(cleaned).eq('id', id);
     if (!error) fetchQuotes();
   }
@@ -583,8 +586,9 @@ if (!authChecked) return null;
         .ledger-row-line { border-bottom: 1px solid ${COLORS.line}; }
         .print-only { display: none; }
         @media print {
+          .tc-measure { display: none !important; }
           #root > div > *:not(.print-only) { display: none !important; }
-          html, body { background: #fff !important; height: auto !important; }
+          html, body, #root > div { background: #fff !important; height: auto !important; min-height: 0 !important; }
           .print-only { display: block; width: 100%; }
         }
         @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -738,7 +742,7 @@ function LetterheadFooter({ pageLabel, compact }) {
     <div style={{ borderTop: `1px solid ${COLORS.line}`, marginTop: compact ? 12 : 30, paddingTop: compact ? 7 : 14, breakInside: "avoid", pageBreakInside: "avoid" }}>
       {B.footer_strip && <img src={B.footer_strip} alt="" style={compact ? { width: "auto", maxWidth: "100%", maxHeight: 62, height: "auto", display: "block", margin: "0 auto", borderRadius: 3 } : { width: "100%", height: "auto", display: "block", borderRadius: 4 }} />}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, marginTop: compact ? 5 : 10 }}>
-        <div style={{ fontSize: 10, color: COLORS.textMute, maxWidth: 380 }}>
+        <div style={{ fontSize: 10, color: COLORS.textMute, maxWidth: compact ? 560 : 380 }}>
           {B.slogan && <div style={{ fontStyle: "italic", fontWeight: 600, color: COLORS.rust }}>{B.slogan}</div>}
           {pageLabel && <div style={{ marginTop: 4 }}>{pageLabel}</div>}
         </div>
@@ -749,10 +753,15 @@ function LetterheadFooter({ pageLabel, compact }) {
 }
 
 function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
+  const B = useBranding();
   if (!target) return null;
   const compact = target.type === "quote"; // sales quotations use the compact one-page layout
+  const qt = compact ? target.payload.quote : null;
+  const attach = compact && B.terms_enabled !== false && (qt.terms?.include ?? true);
+  const termsBlocks = attach ? buildTermsBlocks(B.terms_text || DEFAULT_TERMS_TEXT, { quote_ref: qt.reference, client: qt.client, project: qt.project, date: qt.issueDate }, qt.terms?.plan || DEFAULT_PLAN) : null;
   return (
-    <div style={{ fontFamily: "'Inter', sans-serif", color: COLORS.textMain, background: "#fff", padding: compact ? "10px 14px" : "36px 40px", maxWidth: 800, margin: "0 auto" }}>
+    <>
+    <div data-pdfsection="main" style={{ fontFamily: "'Inter', sans-serif", color: COLORS.textMain, background: "#fff", padding: compact ? "10px 14px" : "36px 40px", maxWidth: 800, margin: "0 auto" }}>
       {compact && <style>{`@media print { @page { size: A4; margin: 8mm; } }`}</style>}
       <style>{`${FONT_IMPORT} .ledger-serif { font-family: '"'"'Fraunces'"'"', serif; } .ledger-mono { font-family: '"'"'IBM Plex Mono'"'"', monospace; font-variant-numeric: tabular-nums; }`}</style>
       <LetterheadHeader vatRegistered={vatRegistered} vatNumber={vatNumber} compact={compact} />
@@ -773,6 +782,14 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
       {target.type === "steelBreakdown" && <SteelBreakdownDoc {...target.payload} />}
       <LetterheadFooter pageLabel={`Generated ${fmtLongDate(todayISO())}`} compact={compact} />
     </div>
+    {termsBlocks && (
+      <div data-pdfsection="terms" style={{ breakBefore: "page", pageBreakBefore: "always" }}>
+        <TermsPages blocks={termsBlocks}
+          header={<LetterheadHeader vatRegistered={vatRegistered} vatNumber={vatNumber} compact />}
+          footer={(n, total) => <LetterheadFooter compact pageLabel={<span style={{ display: "flex", gap: 18, alignItems: "center" }}><span>Terms and Conditions – Quotation {qt.reference} – Page {n} of {total}</span><span>Initial: <span style={{ display: "inline-block", width: 60, borderBottom: "1px solid #666" }} /></span></span>} />} />
+      </div>
+    )}
+    </>
   );
 }
 
@@ -1006,7 +1023,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
             <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.2, color: COLORS.ink }}>The Ledger</div>
-            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-16 (22 Dec)</div>
+            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-17 (22 Dec)</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -1218,8 +1235,8 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
   const sectioned = list.some(it => it.type === "section");
   const sectionsOnly = sectioned && layout === "sections";
   const compact = sectioned && layout === "compact"; // one plain line per section: title, qty 1, section price
-  const td = { padding: dense ? "3px 6px" : "10px 6px" };
-  const hp = dense ? "4px 6px" : "9px 6px";
+  const td = { padding: dense ? "2px 6px" : "6px 6px" };
+  const hp = "3px 6px";
   const R = { textAlign: "right" };
   const keep = { breakInside: "avoid", pageBreakInside: "avoid" };
   const rowsOut = [];
@@ -1272,14 +1289,14 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
   const named = groups.filter(g => g.title !== null);
   const showSummary = sectioned && !sectionsOnly && !compact && named.length > 1;
   return (
-    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: dense ? 11 : 13 }}>
+    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: dense ? 10 : 11.5 }}>
       <thead style={{ display: "table-header-group" }}>
-        <tr style={dense ? { background: "#eceef0", borderTop: `1.5px solid ${COLORS.rust}`, borderBottom: `1.5px solid ${COLORS.rust}` } : { borderBottom: `2px solid ${COLORS.ink}` }}>
-          <th style={{ textAlign: "left", padding: dense ? "4px 6px" : "6px" }}>Description</th>
-          {!sectionsOnly && <th style={{ textAlign: "right", padding: dense ? "4px 6px" : "6px" }}>Qty</th>}
-          {!sectionsOnly && <th style={{ textAlign: "right", padding: dense ? "4px 6px" : "6px" }}>Unit price</th>}
+        <tr style={{ background: "#f4f5f6", borderTop: `${dense ? 2 : 3}px solid ${COLORS.rust}`, borderBottom: `${dense ? 2 : 3}px solid ${COLORS.rust}`, fontSize: dense ? 10.5 : 11 }}>
+          <th style={{ textAlign: "left", padding: "3px 6px" }}>Description</th>
+          {!sectionsOnly && <th style={{ textAlign: "right", padding: "3px 6px" }}>Qty</th>}
+          {!sectionsOnly && <th style={{ textAlign: "right", padding: "3px 6px" }}>Unit price</th>}
           {sectionsOnly && <th style={{ padding: "6px" }} colSpan={2}></th>}
-          <th style={{ textAlign: "right", padding: dense ? "4px 6px" : "6px" }}>Amount</th>
+          <th style={{ textAlign: "right", padding: "3px 6px" }}>Amount</th>
         </tr>
       </thead>
       <tbody>
@@ -2073,10 +2090,50 @@ function ClientsTab({ clients, addClient, updateClient, deleteClient }) {
   );
 }
 // ---------- Quotes Tab ----------
+// Terms & conditions options on a quotation: attach or not, and the payment milestones (deposit, draws ...)
+function TermsEditor({ terms, setTerms, total }) {
+  const B = useBranding();
+  const off = B.terms_enabled === false;
+  const t = terms || { include: true, plan: clonePlan() };
+  const plan = t.plan || clonePlan();
+  const set = patch => setTerms({ ...t, plan, ...patch });
+  const upd = (id, patch) => set({ plan: plan.map(p => p.id === id ? { ...p, ...patch } : p) });
+  const sum = plan.reduce((a, p) => a + (Number(String(p.pct).replace(",", ".")) || 0), 0);
+  const cell = { ...inputStyle, padding: "6px 8px", fontSize: 13 };
+  return (
+    <div style={{ border: `1px solid ${COLORS.line}`, borderRadius: 8, padding: 12 }}>
+      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 600 }}>
+        <input data-testid="terms-include" type="checkbox" disabled={off} checked={!off && t.include !== false} onChange={e => set({ include: e.target.checked })} />
+        Attach the Terms &amp; Conditions as the last pages of this quotation
+      </label>
+      {off && <div style={{ fontSize: 11, color: COLORS.textMute, marginTop: 4 }}>Terms &amp; Conditions are switched off for the whole company (Branding tab).</div>}
+      {!off && t.include !== false && (
+        <div style={{ marginTop: 10 }}>
+          <Label>Payment milestones (clause "Payment Terms") – add as many draws as the job needs</Label>
+          {plan.map((p, i) => (
+            <div key={p.id} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
+              <input data-testid={`ms-label-${i}`} style={{ ...cell, flex: "1 1 160px" }} value={p.label} onChange={e => upd(p.id, { label: e.target.value })} placeholder="Milestone name" />
+              <input data-testid={`ms-pct-${i}`} style={{ ...cell, width: 70, textAlign: "right" }} inputMode="decimal" value={p.pct} onChange={e => upd(p.id, { pct: e.target.value })} placeholder="%" /><span style={{ fontSize: 12 }}>%</span>
+              <span style={{ fontSize: 11, color: COLORS.textMute, width: 90 }} className="ledger-mono">{total > 0 ? fmtMoney(total * (Number(String(p.pct).replace(",", ".")) || 0) / 100) : ""}</span>
+              <input style={{ ...cell, flex: "3 1 260px" }} value={p.text} onChange={e => upd(p.id, { text: e.target.value })} title="Wording used in the clause. {pct} is replaced by the percentage." />
+              <button type="button" onClick={() => set({ plan: plan.filter(x => x.id !== p.id) })} style={{ background: "none", border: "none", color: COLORS.rust, cursor: "pointer", fontSize: 12 }}>Remove</button>
+            </div>
+          ))}
+          <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+            <button type="button" data-testid="add-draw" onClick={() => set({ plan: [...plan.slice(0, -1 || undefined), { id: uid(), label: "Progress Payment " + (plan.length - 1), pct: "", text: NEW_DRAW_TEXT }, ...plan.slice(-1)] })} style={{ background: "none", border: `1px solid ${COLORS.line}`, borderRadius: 999, padding: "4px 12px", cursor: "pointer", fontSize: 12, color: COLORS.textMain }}>+ Add a draw</button>
+            <span style={{ fontSize: 12, fontWeight: 600, color: Math.abs(sum - 100) < 0.001 ? COLORS.green : COLORS.rust }}>Total {String(Math.round(sum * 100) / 100).replace(".", ",")}%{Math.abs(sum - 100) < 0.001 ? "" : " – should be 100%"}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuoteStatus, deleteQuote, convertQuoteToInvoice, copyQuoteToInvoice, onPrint, clients, addClient }) {
   const [openId, setOpenId] = useState(null);
   const [form, setForm] = useState({ client: "", project: "", issueDate: todayISO(), validUntil: todayISO(), status: "draft" });
   const [items, setItems] = useState([{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
+  const [terms, setTerms] = useState({ include: true, plan: clonePlan() });
     const [editingId, setEditingId] = useState(null);
     const [showNewClient, setShowNewClient] = useState(false);
     const [newClient, setNewClient] = useState({ name: "", reg: "", vat: "", address: "", contact: "", phone: "", email: "" });
@@ -2085,6 +2142,7 @@ function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuot
     setEditingId(q.id);
     setForm({ client: q.client, projectId: q.projectId || null, project: q.project || "", issueDate: q.issueDate, validUntil: q.validUntil, status: q.status, layout: q.layout || "detailed" });
     setItems(q.items && q.items.length > 0 ? q.items : [{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
+    setTerms(q.terms ? { include: q.terms.include !== false, plan: (q.terms.plan || clonePlan()).map(p => ({ ...p, id: p.id || uid() })) } : { include: true, plan: clonePlan() });
     const known = clients.find(c => c.name === q.client);
     if (known) {
       setShowNewClient(false);
@@ -2106,6 +2164,7 @@ function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuot
     setEditingId(null);
     setForm({ client: "", project: "", issueDate: todayISO(), validUntil: todayISO(), status: "draft" });
     setItems([{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
+    setTerms({ include: true, plan: clonePlan() });
     setShowNewClient(false);
     setNewClient({ name: "", reg: "", vat: "", address: "", contact: "", phone: "", email: "" });
   }
@@ -2122,7 +2181,7 @@ function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuot
       if (!form.client || amt <= 0) return;
       clientInfo = clients.find(c => c.name === form.client) || { name: form.client };
     }
-    const record = { ...form, client: clientInfo.name, clientInfo, items, amount: amt };
+    const record = { ...form, client: clientInfo.name, clientInfo, items, amount: amt, terms };
     if (editingId) {
       updateQuote(editingId, record);
       setEditingId(null);
@@ -2131,6 +2190,7 @@ function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuot
     }
     setForm({ client: "", project: "", issueDate: todayISO(), validUntil: todayISO(), status: "draft" });
     setItems([{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
+    setTerms({ include: true, plan: clonePlan() });
     setShowNewClient(false);
     setNewClient({ name: "", reg: "", vat: "", address: "", contact: "", phone: "", email: "" });
   }
@@ -2201,6 +2261,7 @@ function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuot
             </div>
           </div>
           <LineItemsEditor items={items} setItems={setItems} layout={form.layout} setLayout={v => setForm({ ...form, layout: v })} />
+          <TermsEditor terms={terms} setTerms={setTerms} total={computeItemsTotal(items)} />
           <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
             <Button type="submit">{editingId ? "Update quote" : "Add quote"}</Button>
             {editingId && <button type="button" onClick={cancelEdit} style={{ background: "none", border: "none", color: COLORS.textMute, cursor: "pointer", fontSize: 12 }}>Cancel edit</button>}

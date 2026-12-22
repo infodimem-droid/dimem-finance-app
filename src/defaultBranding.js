@@ -17,6 +17,8 @@ export const DEFAULT_BRANDING = {
   slogan: "Where quality meets precision",
   note_enabled: true,
   note_text: "Note: All work shall be processed and executed in accordance with attached DiMEM (Pty) Ltd's Standard Terms and Conditions.",
+  terms_enabled: true,
+  terms_text: "",
   bank: "FNB",
   branch_name: "V&A Waterfront",
   branch_code: "250655",

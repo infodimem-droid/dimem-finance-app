@@ -20,15 +20,21 @@ const fill = (str, v) => String(str || "").replace(/\{(\w+)\}/g, (m, k) => (v[k]
 // Turns a rendered document (DOM element) into a multi-page A4 PDF file (loaded on demand so the app stays fast).
 export async function elementToPdf(el) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
-  const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
-  const W = 210, H = 297, imgH = (canvas.height * W) / canvas.width;
+  const W = 210, H = 297; let first = true;
+  const main = el.querySelector('[data-pdfsection="main"]') || el;
+  const canvas = await html2canvas(main, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
   const pageCanvasH = Math.floor((canvas.width * H) / W);
-  for (let y = 0, page = 0; y < canvas.height; y += pageCanvasH, page++) {
+  for (let y = 0; y < canvas.height; y += pageCanvasH) {
     const slice = document.createElement("canvas"); slice.width = canvas.width; slice.height = Math.min(pageCanvasH, canvas.height - y);
     const ctx = slice.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, slice.width, slice.height); ctx.drawImage(canvas, 0, y, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
-    if (page) pdf.addPage();
+    if (!first) pdf.addPage(); first = false;
     pdf.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, W, (slice.height * W) / canvas.width);
+  }
+  // terms and conditions: every .tc-page is exactly one A4 page
+  for (const pg of el.querySelectorAll(".tc-page")) {
+    const c = await html2canvas(pg, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
+    pdf.addPage(); pdf.addImage(c.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, W, H);
   }
   return pdf.output("blob");
 }

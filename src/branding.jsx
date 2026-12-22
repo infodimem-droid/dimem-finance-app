@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState } from "react";
+import { DEFAULT_TERMS_TEXT } from "./terms.js";
 import { COLORS, Card, SectionTitle, Button, Label, inputStyle } from "./ui.jsx";
 
 export const BrandingContext = createContext({});
@@ -90,6 +91,16 @@ export function BrandingTab({ branding, onSave, canEdit }) {
         <SectionTitle>Note on quotes and invoices</SectionTitle>
         <label style={{ fontSize: 13, display: "flex", gap: 8, alignItems: "center", marginBottom: 10 }}><input type="checkbox" disabled={!canEdit} checked={!!b.note_enabled} onChange={e => set("note_enabled", e.target.checked)} />Show this note</label>
         <textarea disabled={!canEdit} style={{ ...inputStyle, minHeight: 70 }} value={b.note_text ?? ""} onChange={e => set("note_text", e.target.value)} />
+      </Card>
+      <Card>
+        <SectionTitle sub="Attached as the last pages of every new quotation, each page with your letterhead and footer. Switch it off and no quotation will carry terms (the person receiving the app can write their own).">Terms and conditions</SectionTitle>
+        <label style={{ fontSize: 13, display: "flex", gap: 8, alignItems: "center", marginBottom: 10 }}><input type="checkbox" disabled={!canEdit} checked={b.terms_enabled !== false} onChange={e => set("terms_enabled", e.target.checked)} />Attach the terms and conditions to quotations (each quotation can still switch it off)</label>
+        <textarea data-testid="terms-text" disabled={!canEdit} style={{ ...inputStyle, minHeight: 360, fontFamily: "IBM Plex Mono, monospace", fontSize: 12, lineHeight: 1.45 }} value={b.terms_text || DEFAULT_TERMS_TEXT} onChange={e => set("terms_text", e.target.value)} />
+        <div style={{ fontSize: 12, color: COLORS.textMute, marginTop: 8, lineHeight: 1.6 }}>
+          <b>How to edit:</b> <code># Title</code> the document title · <code>## Heading</code> a numbered clause heading · <code>* text</code> a numbered sub-clause (numbers are automatic, so you can add or remove freely) · <code>- text</code> a bullet · <code>**bold**</code> · plain lines are paragraphs.<br />
+          <b>Filled in automatically:</b> <code>{"{{quote_ref}}"}</code> the quotation number, <code>{"{{client}}"}</code>, <code>{"{{project}}"}</code>, <code>{"{{date}}"}</code>, <code>{"{{payment_terms}}"}</code> the deposit and draws typed on each quotation, <code>{"{{pay_first}}"}</code>/<code>{"{{pay_last}}"}</code> their clause numbers, <code>{"{{signature}}"}</code> the signature block.
+        </div>
+        {canEdit && <div style={{ marginTop: 8 }}><Button variant="ghost" onClick={() => { if (window.confirm("Replace the text above with the standard DiMEM terms?")) set("terms_text", DEFAULT_TERMS_TEXT); }}>Load the standard DiMEM text</Button></div>}
       </Card>
       <Card>
         <SectionTitle>Banking details (shown on quotes and invoices)</SectionTitle>

@@ -240,3 +240,7 @@ SQL (own new Supabase query, after phase9): supabase/phase10.sql
 
 PAYROLL PERIOD START DAY (phase 11)
 - Run supabase/phase11.sql. Then HR & Payroll > Payroll settings > "Payroll period starts on day" (default 26: 26 Nov - 25 Dec = December payroll; 1 = calendar month). Timesheets, payroll fill, labour allocation, payslip and My Work all follow it.
+
+
+TERMS AND CONDITIONS (phase 12)
+- Run supabase/phase12.sql. Edit the text on the Branding tab; per quotation choose attach / not and edit the deposit and draws.
