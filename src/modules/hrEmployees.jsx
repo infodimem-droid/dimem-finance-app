@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { supabase } from "../supabaseClient";
-import { COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, uid } from "../ui.jsx";
+import { COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, uid, stable} from "../ui.jsx";
 import { ITEM_CATALOG, KIND_LABEL } from "./payrollCalc.js";
 
 const n = toNum;
@@ -74,9 +74,9 @@ export function Employees({ employees, canEdit, reload, setMsg }) {
     const { error } = await supabase.from("employees").delete().eq("id", x.id);
     if (error) setMsg("Delete failed: " + error.message); else reload();
   }
-  const F = ({ label, f, type, w = 180, ph }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} placeholder={ph} style={inputStyle} value={e[f] ?? ""} onChange={ev => setE({ ...e, [f]: ev.target.value })} /></div>;
-  const S = ({ label, f, opts, w = 180 }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><select style={inputStyle} value={e[f] ?? ""} onChange={ev => setE({ ...e, [f]: ev.target.value })}>{Object.entries(opts).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>;
-  const H = ({ children }) => <div style={{ width: "100%", fontWeight: 700, marginTop: 10, paddingBottom: 4, borderBottom: `1px solid ${COLORS.line}`, color: COLORS.textMain }}>{children}</div>;
+  const F = stable("hrEmployees.jsx:F:77", ({ label, f, type, w = 180, ph }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} placeholder={ph} style={inputStyle} value={e[f] ?? ""} onChange={ev => setE({ ...e, [f]: ev.target.value })} /></div>);
+  const S = stable("hrEmployees.jsx:S:78", ({ label, f, opts, w = 180 }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><select style={inputStyle} value={e[f] ?? ""} onChange={ev => setE({ ...e, [f]: ev.target.value })}>{Object.entries(opts).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>);
+  const H = stable("hrEmployees.jsx:H:79", ({ children }) => <div style={{ width: "100%", fontWeight: 700, marginTop: 10, paddingBottom: 4, borderBottom: `1px solid ${COLORS.line}`, color: COLORS.textMain }}>{children}</div>);
   const active = employees.filter(x => x.status === "Active");
   const shown = employees.filter(x => `${x.full_name} ${x.code} ${x.job_title} ${x.id_number}`.toLowerCase().includes(q.trim().toLowerCase()));
   const missing = x => [!x.id_number && "ID", !x.tax_number && "tax no.", !x.birth_date && "birth date", !x.bank_account && "bank"].filter(Boolean);

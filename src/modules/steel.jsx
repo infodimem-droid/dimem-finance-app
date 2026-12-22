@@ -279,6 +279,8 @@ function EstimateList({ onLoadOld, oldCount, estimates, effVat, onNew, onOpen, o
 }
 
 // ---------- Costing editor ----------
+const F = ({ label, children }) => <div style={{ flex: "1 1 170px" }}><Label>{label}</Label>{children}</div>;
+
 function Costing({ est, sec, secIdx, setSecIdx, edit, editSec, effVat, materials, projects, settings, canEdit, goPrices, onQuote, onProject, clients }) {
   const C = useMemo(() => calcEstimate(est, effVat), [est, effVat]);
   const sc = C.cs[secIdx];
@@ -305,7 +307,6 @@ function Costing({ est, sec, secIdx, setSecIdx, edit, editSec, effVat, materials
   const tbl = (head, body, empty, cols) => (
     <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}><thead><tr>{head.map((h, i) => <Th key={i} right={i > 0}>{h}</Th>)}</tr></thead><tbody>{body}{!body.length && <tr><Td><span style={{ color: COLORS.textMute }}>{empty}</span></Td></tr>}</tbody></table></div>
   );
-  const F = ({ label, children }) => <div style={{ flex: "1 1 170px" }}><Label>{label}</Label>{children}</div>;
   const setEst = (field, value) => edit(e => { e[field] = value; });
   const T = sc.t;
   const row = (label, v, bold) => <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", borderBottom: `1px dashed ${COLORS.line}`, fontWeight: bold ? 700 : 400 }}><span>{label}</span><span className="ledger-mono">{v}</span></div>;

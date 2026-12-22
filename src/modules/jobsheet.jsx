@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { supabase } from "../supabaseClient";
-import { COLORS, Card, SectionTitle, StatBlock, Button, Th, Td, Badge, inputStyle, fmtMoney, toNum, downloadCSV } from "../ui.jsx";
+import { COLORS, Card, SectionTitle, StatBlock, Button, Th, Td, Badge, inputStyle, fmtMoney, toNum, downloadCSV, stable} from "../ui.jsx";
 import { calcEstimate } from "./steelCalc.js";
 import { jobFigures } from "./jobs.jsx";
 

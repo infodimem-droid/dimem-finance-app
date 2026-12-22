@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from "react";
 import { DEFAULT_TERMS_TEXT } from "./terms.js";
-import { COLORS, Card, SectionTitle, Button, Label, inputStyle } from "./ui.jsx";
+import { COLORS, Card, SectionTitle, Button, Label, inputStyle, stable} from "./ui.jsx";
 
 export const BrandingContext = createContext({});
 export const useBranding = () => useContext(BrandingContext);
@@ -64,12 +64,12 @@ export function BrandingTab({ branding, onSave, canEdit }) {
   const [b, setB] = useState(branding);
   const [saved, setSaved] = useState(false);
   const set = (k, v) => { setB({ ...b, [k]: v }); setSaved(false); };
-  const T = ({ k, label, w = 240, area }) => (
+  const T = stable("branding.jsx:T:67", ({ k, label, w = 240, area }) => (
     <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label>
       {area ? <textarea disabled={!canEdit} style={{ ...inputStyle, minHeight: 70 }} value={b[k] ?? ""} onChange={e => set(k, e.target.value)} />
         : <input disabled={!canEdit} style={inputStyle} value={b[k] ?? ""} onChange={e => set(k, e.target.value)} />}
     </div>
-  );
+  ));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <Card>
@@ -83,7 +83,7 @@ export function BrandingTab({ branding, onSave, canEdit }) {
       <Card>
         <SectionTitle>Company details (letterhead)</SectionTitle>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          <T k="name" label="Company name" /><T k="tagline" label="Tagline" /><T k="services" label="Services line" w={320} />
+          <T k="name" label="Company name" /><T k="logo_tagline" label="Text under the logo" w={420} /><T k="est_line" label="Line under the services" w={260} /><T k="tagline" label="Tagline" /><T k="services" label="Services line" w={320} />
           <T k="address" label="Address" w={320} /><T k="contact" label="Contact line" w={320} /><T k="web" label="Website | email" w={320} /><T k="slogan" label="Footer slogan" w={320} />
         </div>
       </Card>

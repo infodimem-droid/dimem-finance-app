@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "../supabaseClient";
-import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV } from "../ui.jsx";
+import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV, stable} from "../ui.jsx";
 
 const n = toNum;
 const STATUSES = ["Active", "In repair", "Retired"];
@@ -40,7 +40,7 @@ export default function AssetsModule({ canEdit }) {
   }
   async function remove(a) { if (!window.confirm(`Delete "${a.name}"?`)) return; await supabase.from("assets").delete().eq("id", a.id); load(); }
   if (loading) return <Card>Loading assets…</Card>;
-  const F = ({ label, f, type, w = 160 }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} step="any" style={inputStyle} value={edit[f] ?? ""} onChange={e => setEdit({ ...edit, [f]: e.target.value })} /></div>;
+  const F = stable("assets.jsx:F:43", ({ label, f, type, w = 160 }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} step="any" style={inputStyle} value={edit[f] ?? ""} onChange={e => setEdit({ ...edit, [f]: e.target.value })} /></div>);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {msg && <div style={{ background: COLORS.greenSoft, border: `1px solid ${COLORS.green}`, borderRadius: 10, padding: "8px 12px", fontSize: 13, display: "flex", justifyContent: "space-between" }}><span>{msg}</span><button onClick={() => setMsg(null)} style={{ border: "none", background: "none", cursor: "pointer", color: COLORS.ink }}>✕</button></div>}

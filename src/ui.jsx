@@ -201,3 +201,12 @@ export function FilterBar({ f, setF, names, total, shown, clientLabel = "Client"
     </div>
   );
 }
+
+// Inline helper components (like a field wrapper defined inside a form) get a NEW identity on every render, which makes React
+// rebuild their inputs and drops the cursor after each letter typed. stable() keeps one identity per call site while always
+// running the latest version of the function, so typing is not interrupted.
+const _stable = {};
+export function stable(id, impl) {
+  const e = _stable[id] || (_stable[id] = { impl, Comp: props => _stable[id].impl(props) });
+  e.impl = impl; return e.Comp;
+}

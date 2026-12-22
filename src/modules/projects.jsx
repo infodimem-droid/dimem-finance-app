@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { supabase } from "../supabaseClient";
-import { COLORS, Card, SectionTitle, Button, Label, Badge, Th, Td, inputStyle, fmtMoney } from "../ui.jsx";
+import { COLORS, Card, SectionTitle, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, stable} from "../ui.jsx";
 
 const STATUSES = ["Planned", "Active", "On Hold", "Completed", "Cancelled"];
 const STATUS_COLOR = { Planned: COLORS.textMute, Active: COLORS.brass, "On Hold": COLORS.rust, Completed: COLORS.green, Cancelled: COLORS.textMute };
@@ -22,7 +22,7 @@ export default function ProjectsModule({ projects, reload, canEdit = true }) {
     const { error } = await supabase.from("projects").delete().eq("id", p.id);
     if (error) setMsg("Delete failed: " + error.message); else reload();
   }
-  const F = ({ label, f, type, w = 180 }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} step="any" style={inputStyle} value={edit[f] ?? ""} onChange={e => setEdit({ ...edit, [f]: e.target.value })} /></div>;
+  const F = stable("projects.jsx:F:25", ({ label, f, type, w = 180 }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} step="any" style={inputStyle} value={edit[f] ?? ""} onChange={e => setEdit({ ...edit, [f]: e.target.value })} /></div>);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>

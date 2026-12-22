@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "../supabaseClient";
-import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV, uid } from "../ui.jsx";
+import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV, uid, stable} from "../ui.jsx";
 
 const n = toNum;
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -43,7 +43,7 @@ export default function PurchasingModule({ projects, canEdit, onPrint, onSend, u
   const doc = p => ({ po: p });
   const shown = applyFilter(list, flt, "po_date", "supplier", ["number", "supplier", "project_name", "status"]);
   const open = list.filter(p => ["Ordered", "Received"].includes(p.status)).reduce((s, p) => s + n(p.total), 0);
-  const F2 = ({ k, label, w = 180, type }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} style={inputStyle} value={f[k] ?? ""} onChange={e => setF({ ...f, [k]: e.target.value })} /></div>;
+  const F2 = stable("purchasing.jsx:F2:46", ({ k, label, w = 180, type }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} style={inputStyle} value={f[k] ?? ""} onChange={e => setF({ ...f, [k]: e.target.value })} /></div>);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {msg && <div style={{ background: COLORS.greenSoft, border: `1px solid ${COLORS.green}`, borderRadius: 10, padding: "8px 12px", fontSize: 13, display: "flex", justifyContent: "space-between" }}><span>{msg}</span><button onClick={() => setMsg(null)} style={{ border: 0, background: "none", cursor: "pointer" }}>✕</button></div>}

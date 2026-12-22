@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { supabase } from "../supabaseClient";
-import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV } from "../ui.jsx";
+import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV, stable} from "../ui.jsx";
 import { calcPayslip, DEFAULT_SETTINGS, DEFAULT_PAYE, round2, taxYearOf, taxYearPeriods, slipCodes, sumCodes, CODE_NAMES } from "./payrollCalc.js";
 import { Employees, EmployerDetails, ItemsEditor } from "./hrEmployees.jsx";
 import { ReportsTab } from "./paydocs.jsx";
@@ -326,7 +326,7 @@ function PayrollSettings({ holidays, settings, existing, canEdit, reload, setMsg
     const { error } = existing?.id ? await supabase.from("payroll_settings").update(row).eq("id", existing.id) : await supabase.from("payroll_settings").insert(row);
     if (error) setMsg("Save failed: " + error.message); else { setMsg("Payroll settings saved."); reload(); }
   }
-  const F = ({ label, f }) => <div style={{ flex: "1 1 170px" }}><Label>{label}</Label><input disabled={!canEdit} style={inputStyle} value={s[f] ?? ""} onChange={e => setS({ ...s, [f]: e.target.value })} /></div>;
+  const F = stable("hr.jsx:F:329", ({ label, f }) => <div style={{ flex: "1 1 170px" }}><Label>{label}</Label><input disabled={!canEdit} style={inputStyle} value={s[f] ?? ""} onChange={e => setS({ ...s, [f]: e.target.value })} /></div>);
   return (
     <Card>
       <SectionTitle sub="Tax rules change every March. The defaults below are the SARS 2026/27 figures — update them each tax year.">Payroll settings</SectionTitle>

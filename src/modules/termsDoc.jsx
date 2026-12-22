@@ -33,7 +33,7 @@ function SignatureBlock() {
 
 export function TermsBlock({ b }) {
   const base = { fontSize: FS, lineHeight: LH, color: "#222", textAlign: "justify" };
-  if (b.kind === "title") return <div style={{ fontSize: 13, fontWeight: 800, textAlign: "center", margin: "4px 0 6px", letterSpacing: 0.3 }}>{b.text}</div>;
+  if (b.kind === "title") return <div style={{ fontSize: 13, fontWeight: 800, textAlign: "center", margin: "4px 0 8px", padding: "6px 8px", letterSpacing: 0.3, borderTop: "2px solid #111", borderBottom: "2px solid #9A3B22", backgroundColor: "#dadfe3", backgroundImage: "linear-gradient(#e9ecef, #cdd3d8)", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>{b.text}</div>;
   if (b.kind === "heading") return <div style={{ fontSize: 11.5, fontWeight: 800, margin: 0, paddingTop: 7, paddingBottom: 2 }}>{b.num} {b.text}</div>;
   if (b.kind === "item") return <div style={{ ...base, display: "flex", gap: 6, paddingBottom: 2 }}><span style={{ width: 28, flex: "none" }}>{b.num}</span><span><Rich text={b.text} /></span></div>;
   if (b.kind === "bullet") return <div style={{ ...base, display: "flex", gap: 6, paddingLeft: 34, paddingBottom: 1 }}><span>•</span><span><Rich text={b.text} /></span></div>;
@@ -41,10 +41,10 @@ export function TermsBlock({ b }) {
   return <div style={{ ...base, paddingBottom: 3 }}><Rich text={b.text} /></div>;
 }
 
-function Page({ header, footer, footerH, children, bodyRef, last }) {
+function Page({ header, headerH, footer, footerH, children, bodyRef, last }) {
   return (
     <div className="tc-page" style={{ width: TC_W, height: TC_H, boxSizing: "border-box", margin: "0 auto", padding: "12px 22px 10px", display: "flex", flexDirection: "column", background: "#fff", overflow: "hidden", breakAfter: last ? "auto" : "page", pageBreakAfter: last ? "auto" : "always", fontFamily: "'Inter', sans-serif", textRendering: "geometricPrecision", fontKerning: "none" }}>
-      {header && <div style={{ height: 94, flex: "none", overflow: "hidden" }}>{header}</div>}
+      {header && <div style={{ height: headerH || 128, flex: "none", overflow: "hidden" }}>{header}</div>}
       <div ref={bodyRef} style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>{children}</div>
       <div style={{ height: footerH || 136, flex: "none", overflow: "hidden" }}>{footer}</div>
     </div>
@@ -52,7 +52,7 @@ function Page({ header, footer, footerH, children, bodyRef, last }) {
 }
 
 // Lays the terms out over as many fixed A4 pages as needed. Every page carries the letterhead and the branded footer.
-export function TermsPages({ blocks, header, footer, footerH }) {
+export function TermsPages({ blocks, header, headerH, footer, footerH }) {
   const [pages, setPages] = useState(null);
   const [tick, setTick] = useState(0);
   const mRef = useRef(null), bodyRef = useRef(null), bodyRef2 = useRef(null);
@@ -84,14 +84,14 @@ export function TermsPages({ blocks, header, footer, footerH }) {
   const measurer = createPortal(
     <div className="tc-measure" style={{ position: "fixed", left: -20000, top: 0, width: TC_W, visibility: "hidden", pointerEvents: "none" }}>
       <div ref={mRef} style={{ width: TC_W - 44, textRendering: "geometricPrecision", fontKerning: "none", fontFamily: "'Inter', sans-serif" }}>{blocks.map((b, i) => <div key={i}><TermsBlock b={b} /></div>)}</div>
-      <Page header={header} footer={footer(88, 88)} footerH={footerH} bodyRef={bodyRef} last />
+      <Page header={header} headerH={headerH} footer={footer(88, 88)} footerH={footerH} bodyRef={bodyRef} last />
       <Page footer={footer(88, 88)} footerH={footerH} bodyRef={bodyRef2} last />
     </div>, document.body);
   return (
     <>
       {measurer}
       {(pages || [blocks.map((_, i) => i)]).map((idx, pi) => (
-        <Page key={pi} header={pi === 0 ? header : null} footer={footer(pi + 1, total)} footerH={footerH} last={pi === total - 1}>
+        <Page key={pi} header={pi === 0 ? header : null} headerH={headerH} footer={footer(pi + 1, total)} footerH={footerH} last={pi === total - 1}>
           {idx.map(i => <TermsBlock key={i} b={blocks[i]} />)}
         </Page>
       ))}

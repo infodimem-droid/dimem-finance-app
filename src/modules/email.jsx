@@ -4,8 +4,9 @@ import { supabase } from "../supabaseClient";
 import { useBranding } from "../branding.jsx";
 import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, Button, Label, Badge, Th, Td, inputStyle, todayISO } from "../ui.jsx";
 
-export const KINDS = { quotation: "Quotation", invoice: "Invoice", statement: "Statement", purchase_order: "Purchase order", job_card: "Job card", report: "Project report", payroll: "Payroll / HR document", payslip: "Payslip" };
+export const KINDS = { quotation: "Quotation", invoice: "Invoice", statement: "Statement", purchase_order: "Purchase order", job_card: "Job card", report: "Project report", payroll: "Payroll / HR document", payslip: "Payslip", letter: "Letter" };
 export const DEFAULT_TEMPLATES = {
+  letter: { subject: "{number}", body: "Dear {client},\n\nPlease find our letter attached.\n\nKind regards,\n{company}" },
   quotation: { subject: "Quotation {number}", body: "Dear {client},\n\nPlease find attached our quotation for your review and consideration.\n\nShould you have any questions or require any amendments, please do not hesitate to contact us.\n\nKind regards,\n{company}" },
   invoice: { subject: "Invoice {number}", body: "Dear {client},\n\nPlease find attached our invoice for the above-mentioned work.\n\nThank you for your business. We appreciate your prompt payment.\n\nKind regards,\n{company}" },
   statement: { subject: "Statement of Account", body: "Dear {client},\n\nPlease find attached your latest statement of account for your records.\n\nPlease contact us if you have any queries regarding your account.\n\nKind regards,\n{company}" },

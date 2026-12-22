@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { supabase } from "../supabaseClient";
-import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV } from "../ui.jsx";
+import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV, stable} from "../ui.jsx";
 
 const n = toNum;
 const UNITS = ["each", "m", "kg", "ton", "m²", "litre", "box", "pack", "set", "sheet", "length"];
@@ -76,7 +76,7 @@ export default function StockModule({ projects, canEdit, onPrint }) {
   const printList = () => onPrint({ type: "stockList", payload: { rows: shown.map(r => ({ code: r.code, name: r.name, unit: r.unit, location: r.location, onhand: r.onhand, min: n(r.min_qty), cost: n(r.cost), value: r.value, low: r.low })), total: shown.reduce((s, r) => s + Math.max(0, r.value), 0) } });
 
   if (loading) return <Card>Loading stock…</Card>;
-  const F = ({ label, f, type, w = 160, list }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} step="any" list={list} style={inputStyle} value={edit[f] ?? ""} onChange={e => setEdit({ ...edit, [f]: e.target.value })} /></div>;
+  const F = stable("stock.jsx:F:79", ({ label, f, type, w = 160, list }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} step="any" list={list} style={inputStyle} value={edit[f] ?? ""} onChange={e => setEdit({ ...edit, [f]: e.target.value })} /></div>);
   const cats = [...new Set(items.map(i => i.category).filter(Boolean))];
   const tabs = [["items", "Stock items"], ["moves", "Movements"]];
   const mvTitle = { in: "Stock IN (received / purchased)", out: "Stock OUT (issued / used)", adjust: "Stock-take adjustment (+ or −)" };

@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { supabase } from "../supabaseClient";
-import { COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, toNum, downloadCSV } from "../ui.jsx";
+import { COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, toNum, downloadCSV, stable} from "../ui.jsx";
 
 const n = toNum;
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -43,7 +43,7 @@ export function Deductions({ employees, deds, hist, runs, canEdit, reload, setMs
   const list = deds.filter(d => !empF || d.employee_id === empF);
   const activeList = deds.filter(d => d.status === "active");
   const totOwed = deds.reduce((s, d) => s + (balanceOf(d, hist) || 0), 0);
-  const F = ({ k, label, w = 150, type, children }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label>{children || <input type={type || "text"} style={inputStyle} value={f[k] ?? ""} onChange={e => setF({ ...f, [k]: e.target.value })} />}</div>;
+  const F = stable("hrDeductions.jsx:F:46", ({ k, label, w = 150, type, children }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label>{children || <input type={type || "text"} style={inputStyle} value={f[k] ?? ""} onChange={e => setF({ ...f, [k]: e.target.value })} />}</div>);
   const exportCsv = () => downloadCSV("deductions.csv", [["Employee", "Type", "Description", "Mode", "Amount", "Recurring", "From", "To", "Total owed", "Recovered", "Balance", "Status"], ...deds.map(d => [nameOf(d.employee_id), DED_KINDS[d.kind], d.label, d.mode, d.amount, d.recurring ? "yes" : "once", d.start_period, d.end_period || "", d.total_owed, paidSoFar(hist, d.id), balanceOf(d, hist) ?? "", d.status])]);
   return (
     <>

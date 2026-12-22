@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { supabase } from "../supabaseClient";
-import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, uid, downloadCSV } from "../ui.jsx";
+import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, uid, downloadCSV, stable} from "../ui.jsx";
 
 const n = toNum;
 const STATUSES = ["Open", "In progress", "Waiting", "Done", "Invoiced"];
@@ -95,7 +95,7 @@ export default function JobsModule({ projects, quotes = [], invoices = [], canEd
 
   if (loading) return <Card>Loading job cards…</Card>;
   const counts = STATUSES.map(s => [s, jobs.filter(j => j.status === s).length]);
-  const F = ({ label, f, type, w = 160 }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} step="any" style={inputStyle} value={edit[f] ?? ""} onChange={e => setEdit({ ...edit, [f]: e.target.value })} /></div>;
+  const F = stable("jobs.jsx:F:98", ({ label, f, type, w = 160 }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} step="any" style={inputStyle} value={edit[f] ?? ""} onChange={e => setEdit({ ...edit, [f]: e.target.value })} /></div>);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>

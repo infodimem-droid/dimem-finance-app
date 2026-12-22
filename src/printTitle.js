@@ -27,6 +27,7 @@ export function printTitle(t) {
     case "monthlyReport": return join(["Monthly report", `${MON[(Number(p.month) || 1) - 1] || ""} ${p.year || ""}`]);
     case "annualReport": return join(["Annual report", p.year]);
     case "stockList": return `Stock list ${new Date().toISOString().slice(0, 10)}`;
+    case "letter": { const l = p.letter || {}; return join(["Letter", l.ref, l.subject, l.recipient?.org || l.recipient?.name]); }
     case "clientStatement": return join(["Statement", p.client]);
     default: return "";
   }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { supabase } from "../supabaseClient";
-import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV } from "../ui.jsx";
+import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, toNum, downloadCSV, stable} from "../ui.jsx";
 import { calcEstimate } from "./steelCalc.js";
 import { jobFigures } from "./jobs.jsx";
 import { BudgetCard, VarianceTab, budgetFromEstimate, actualByCategory } from "./jobsheet.jsx";
@@ -100,7 +100,7 @@ export default function JobCostingModule({ projects, quotes, invoices, canEdit, 
   const reportDoc = (p, f) => ({ project: p, f, lines: f.entries });
   if (loading) return <Card>Loading job costing…</Card>;
   const open = projects.find(p => p.id === pid);
-  const F = ({ k, label, w = 150, type }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} step="any" inputMode={type ? undefined : "text"} style={inputStyle} value={form[k] ?? ""} onChange={e => setForm({ ...form, [k]: e.target.value })} /></div>;
+  const F = stable("jobcosting.jsx:F:103", ({ k, label, w = 150, type }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label><input type={type || "text"} step="any" inputMode={type ? undefined : "text"} style={inputStyle} value={form[k] ?? ""} onChange={e => setForm({ ...form, [k]: e.target.value })} /></div>);
   const tot = rows.reduce((a, { f }) => ({ rev: a.rev + f.revenue, act: a.act + f.actual }), { rev: 0, act: 0 });
 
   return (

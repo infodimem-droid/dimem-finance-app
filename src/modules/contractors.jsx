@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { supabase } from "../supabaseClient";
-import { COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, downloadCSV } from "../ui.jsx";
+import { COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, todayISO, downloadCSV, stable} from "../ui.jsx";
 
 const CONTRACT_STATUSES = ["Not Started", "In Progress", "Completed", "On Hold", "Cancelled"];
 const STATUS_COLOR = { "Not Started": COLORS.textMute, "In Progress": COLORS.brass, Completed: COLORS.green, "On Hold": COLORS.rust, Cancelled: COLORS.textMute };
@@ -234,9 +234,9 @@ export default function ContractorsModule({ projects, addTransaction, canEdit = 
 }
 
 function ContractForm({ c, setC, contractors, projects, onSave, onCancel }) {
-  const F = ({ label, f, type, children, w = 180 }) => (
+  const F = stable("contractors.jsx:F:237", ({ label, f, type, children, w = 180 }) => (
     <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label>{children || <input type={type || "text"} step="any" style={inputStyle} value={c[f] ?? ""} onChange={e => setC({ ...c, [f]: e.target.value })} />}</div>
-  );
+  ));
   return (
     <Card>
       <SectionTitle>{c.id ? "Edit contract" : "New contract"}</SectionTitle>
@@ -257,9 +257,9 @@ function ContractForm({ c, setC, contractors, projects, onSave, onCancel }) {
 }
 
 function ContractorForm({ c, setC, onSave, onCancel }) {
-  const F = ({ label, f, type, w = 180, area }) => (
+  const F = stable("contractors.jsx:F:260", ({ label, f, type, w = 180, area }) => (
     <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label>{area ? <textarea style={{ ...inputStyle, minHeight: 60 }} value={c[f] ?? ""} onChange={e => setC({ ...c, [f]: e.target.value })} /> : <input type={type || "text"} style={inputStyle} value={c[f] ?? ""} onChange={e => setC({ ...c, [f]: e.target.value })} />}</div>
-  );
+  ));
   return (
     <Card>
       <SectionTitle>{c.id ? "Edit contractor" : "New contractor"}</SectionTitle>
@@ -278,7 +278,7 @@ function ContractDetail({ contract, f, onAdd, onDelete, canEdit }) {
   const blank = { kind: "payment", payment_date: todayISO(), amount: "", retention: "", method: "bank", reference: "", note: "", recordExpense: true };
   const [p, setP] = useState(blank);
   const setAmount = v => setP(x => ({ ...x, amount: v, retention: x.kind === "payment" && n(contract.retention_pct) ? (n(v) * n(contract.retention_pct) / 100).toFixed(2) : x.retention }));
-  const F = ({ label, children, w = 130 }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label>{children}</div>;
+  const F = stable("contractors.jsx:F:281", ({ label, children, w = 130 }) => <div style={{ flex: `1 1 ${w}px` }}><Label>{label}</Label>{children}</div>);
   return (
     <div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 24, marginBottom: 12 }}>

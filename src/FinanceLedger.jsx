@@ -22,6 +22,7 @@ import MyWorkModule from './modules/mywork.jsx';
 import AlertsPanel from './modules/alerts.jsx';
 import { BankStatusCard } from './modules/bankinbox.jsx';
 import JobCostingModule, { ProjectReportDoc } from './modules/jobcosting.jsx';
+import LettersModule, { LetterDoc } from './modules/letters.jsx';
 import PurchasingModule, { PurchaseOrderDoc } from './modules/purchasing.jsx';
 import EmailTab, { EmailDialog, DEFAULT_TEMPLATES, elementToPdf } from './modules/email.jsx';
 import ProjectBoard from './modules/projectboard.jsx';
@@ -545,6 +546,7 @@ const [authChecked, setAuthChecked] = useState(false);
     { id: "jobs", label: "Job Cards" },
     { id: "jobcosting", label: "Job Costing" },
     { id: "purchasing", label: "Purchasing" },
+    { id: "letters", label: "Letters" },
     { id: "documents", label: "Documents" },
     { id: "email", label: "Email" },
     { id: "bank", label: "Bank Inbox" },
@@ -587,6 +589,7 @@ if (!authChecked) return null;
         .print-only { display: none; }
         @media print {
           .tc-measure { display: none !important; }
+          * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
           #root > div > *:not(.print-only) { display: none !important; }
           html, body, #root > div { background: #fff !important; height: auto !important; min-height: 0 !important; }
           .print-only { display: block; width: 100%; }
@@ -632,6 +635,8 @@ if (!authChecked) return null;
           <HRModule canEdit={canEditModule(userRole, "hr")} addTransaction={addTransaction} onPrint={setPrintTarget} onSend={openEmail} userEmail={userEmail} />
         ) : tab === "branding" ? (
           <BrandingTab key={branding.id || "default"} branding={branding} onSave={saveBranding} canEdit={canEditModule(userRole, "branding")} />
+        ) : tab === "letters" ? (
+          <LettersModule clients={clients} canEdit={canEditModule(userRole, "letters")} onPrint={setPrintTarget} onSend={openEmail} companyName={branding.name} />
         ) : tab === "purchasing" ? (
           <PurchasingModule projects={projects} canEdit={canEditModule(userRole, "purchasing")} onPrint={setPrintTarget} onSend={openEmail} userEmail={userEmail} />
         ) : tab === "jobcosting" ? (
@@ -714,24 +719,51 @@ function LoginGate({ onSubmit, authError }) {
 }
 
 // ---------- Letterhead (used on every generated/printed document) ----------
-function LetterheadHeader({ docTitle, vatRegistered, vatNumber, compact }) {
+// Letterhead: logo + tagline + company name on the left, silver/red stripes in the middle, the business details on the right.
+// Every word and the logo come from the Branding tab, so it stays fully editable (or removable).
+export const LETTERHEAD_H = { compact: 118, full: 138 };
+const LhIcon = ({ d, size }) => <svg width={size} height={size} viewBox="0 0 24 24" style={{ flex: "none" }}><path d={d} fill="#B0102B" /></svg>;
+const ICON_PHONE = "M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z";
+const ICON_PIN = "M12 2a7 7 0 0 0-7 7c0 5.3 7 13 7 13s7-7.7 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z";
+const ICON_WEB = "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 9h-3a15.6 15.6 0 0 0-1.2-5A8 8 0 0 1 18.9 11zM12 4c.8 1.1 1.7 3 2 7h-4c.3-4 1.2-5.9 2-7zM4.1 13h3a15.6 15.6 0 0 0 1.2 5A8 8 0 0 1 4.1 13zm3-2h-3a8 8 0 0 1 4.2-5 15.6 15.6 0 0 0-1.2 5zm4.9 9c-.8-1.1-1.7-3-2-7h4c-.3 4-1.2 5.9-2 7zm2.7-1.9a15.6 15.6 0 0 0 1.2-5h3a8 8 0 0 1-4.2 5z";
+
+function LetterheadHeader({ vatRegistered, vatNumber, compact }) {
   const B = useBranding();
-  const fs = compact ? 10 : 11;
+  const H = compact ? LETTERHEAD_H.compact : LETTERHEAD_H.full;
+  const k = compact ? 1 : 1.12;           // text scale
+  const red = "#B0102B", dark = "#1d2024";
+  const tag = String(B.tagline || ""); const ti = tag.indexOf("&");
+  const nameParts = String(B.name || "").toUpperCase().split(/(\(PTY\))/);
+  const lines = [[ICON_PHONE, B.contact], [ICON_PIN, B.address], [ICON_WEB, B.web]].filter(x => x[1]);
   return (
-    <div style={{ borderBottom: `${compact ? 2 : 3}px solid ${COLORS.rust}`, paddingBottom: compact ? 7 : 14, marginBottom: compact ? 10 : 22, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
-{B.logo ? <img src={B.logo} alt="Company logo" style={{ height: compact ? 72 : 105, objectFit: "contain" }} /> : <div />}
-      <div style={{ textAlign: "right" }}>
-        <div className="ledger-serif" style={{ fontSize: compact ? 17 : 20, fontWeight: 700, color: COLORS.ink }}>{B.name}</div>
-        <div style={{ fontSize: fs, fontWeight: 700, letterSpacing: 0.5, color: COLORS.rust }}>{B.tagline}</div>
-        <div style={{ fontSize: fs, color: COLORS.textMute, marginTop: 2 }}>{B.services}</div>
-        <div style={{ fontSize: fs, color: COLORS.textMute }}>{B.address}</div>
-        <div style={{ fontSize: fs, color: COLORS.textMute }}>{B.contact}</div>
-        <div style={{ fontSize: fs, color: COLORS.textMute }}>{B.web}</div>
-        {vatRegistered && vatNumber && <div style={{ fontSize: fs, color: COLORS.textMute }}>VAT No: {vatNumber}</div>}
+    <div style={{ position: "relative", height: H, marginBottom: compact ? 10 : 16, background: "linear-gradient(90deg,#ffffff 0%,#ffffff 45%,#f3f4f6 100%)", overflow: "hidden", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
+      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
+        <defs>
+          <linearGradient id="lhSil" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#8d9399" /><stop offset=".45" stopColor="#f2f3f5" /><stop offset="1" stopColor="#9aa0a6" /></linearGradient>
+          <linearGradient id="lhBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#d9dcdf" /><stop offset=".5" stopColor="#f7f8f9" /><stop offset="1" stopColor="#9da3a9" /></linearGradient>
+        </defs>
+        <polygon points="500,0 516,0 388,93 372,93" fill="url(#lhSil)" />
+        <polygon points="516,0 528,0 400,93 388,93" fill="#22252a" />
+        <polygon points="528,0 572,0 444,93 400,93" fill={red} />
+        <polygon points="572,0 579,0 451,93 444,93" fill="#22252a" />
+        <polygon points="0,52 14,60 14,93 0,93" fill={red} /><polygon points="0,66 14,70 14,93 0,93" fill="#22252a" opacity=".85" />
+        <polygon points="880,0 1000,0 1000,42" fill="#c9ccd0" /><polygon points="915,0 1000,0 1000,30" fill={red} /><polygon points="955,0 1000,0 1000,17" fill="#22252a" />
+        <rect x="0" y="93" width="1000" height="7" fill="url(#lhBar)" /><rect x="0" y="95.9" width="1000" height="1" fill={red} />
+      </svg>
+      <div style={{ position: "absolute", left: "3%", top: 5, bottom: 12, width: "38%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
+        {B.logo && <img src={B.logo} alt="Company logo" style={{ maxHeight: H * 0.55, maxWidth: "100%", objectFit: "contain" }} />}
+        {(B.logo_tagline ?? DEFAULT_BRANDING.logo_tagline) && <div style={{ fontSize: 7.2 * k, lineHeight: 1.15, color: dark, marginTop: 1 }}>{B.logo_tagline ?? DEFAULT_BRANDING.logo_tagline}</div>}
+        <div style={{ fontSize: 15 * k, fontWeight: 800, color: dark, marginTop: 1, letterSpacing: 0.2 }}>{nameParts.map((t, i) => <span key={i} style={{ color: t === "(PTY)" ? red : dark }}>{t}</span>)}</div>
       </div>
-      {docTitle && (
-        <div style={{ position: "absolute" }} />
-      )}
+      <div style={{ position: "absolute", left: "60%", right: "2.5%", top: 8, bottom: 12, display: "flex", flexDirection: "column", justifyContent: "center", gap: 2 * k }}>
+        <div style={{ fontSize: 14 * k, fontWeight: 800, color: dark, letterSpacing: 0.3 }}>{ti > 0 ? <><span style={{ color: red }}>{tag.slice(0, ti).trim()}</span> {tag.slice(ti)}</> : <span style={{ color: red }}>{tag}</span>}</div>
+        {B.services && <div style={{ fontSize: 7.4 * k, color: dark }}>{B.services}</div>}
+        {(B.est_line ?? DEFAULT_BRANDING.est_line) && <div style={{ fontSize: 8.6 * k, fontWeight: 700, color: dark, marginTop: 1 }}>{B.est_line ?? DEFAULT_BRANDING.est_line}</div>}
+        <div style={{ marginTop: 4 * k, display: "flex", flexDirection: "column", gap: 1.5 * k }}>
+          {lines.map(([ic, t], i) => <div key={i} style={{ display: "flex", gap: 5, alignItems: "center", fontSize: 8.4 * k, color: dark }}><LhIcon d={ic} size={9 * k + 1} />{t}</div>)}
+          <div style={{ fontSize: 8.4 * k, color: dark, paddingLeft: 0 }}>VAT No: {vatRegistered && vatNumber ? vatNumber : "N/A"}</div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -766,9 +798,9 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
   const B = useBranding();
   const stripRatio = useStripRatio(B.footer_strip);
   if (!target) return null;
-  const compact = target.type === "quote"; // sales quotations use the compact one-page layout
-  const qt = compact ? target.payload.quote : null;
-  const attach = compact && B.terms_enabled !== false && (qt.terms?.include ?? true);
+  const compact = target.type === "quote" || target.type === "letter"; // quotations and letters use the compact layout
+  const qt = target.type === "quote" ? target.payload.quote : null;
+  const attach = !!qt && B.terms_enabled !== false && (qt.terms?.include ?? true);
   const termsBlocks = attach ? buildTermsBlocks(B.terms_text || DEFAULT_TERMS_TEXT, { quote_ref: qt.reference, client: qt.client, project: qt.project, date: qt.issueDate }, qt.terms?.plan || DEFAULT_PLAN) : null;
   return (
     <>
@@ -783,6 +815,7 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
       {target.type === "clientStatement" && <ClientStatementDoc {...target.payload} />}
       {target.type === "payslip" && <PayslipDoc {...target.payload} />}
       {target.type === "purchaseOrder" && <PurchaseOrderDoc {...target.payload} />}
+      {target.type === "letter" && <LetterDoc {...target.payload} />}
       {target.type === "payDoc" && <PayDocsPrint {...target.payload} />}
       {target.type === "projectReport" && <ProjectReportDoc {...target.payload} />}
       {target.type === "jobCard" && <JobCardDoc {...target.payload} />}
@@ -795,7 +828,7 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
     </div>
     {termsBlocks && (
       <div data-pdfsection="terms" style={{ breakBefore: "page", pageBreakBefore: "always" }}>
-        <TermsPages blocks={termsBlocks} footerH={B.footer_strip ? Math.round((720 - 44) / stripRatio) + 74 : 80}
+        <TermsPages blocks={termsBlocks} headerH={LETTERHEAD_H.compact + 10} footerH={B.footer_strip ? Math.round((720 - 44) / stripRatio) + 74 : 80}
           header={<LetterheadHeader vatRegistered={vatRegistered} vatNumber={vatNumber} compact />}
           footer={(n, total) => <LetterheadFooter compact stripRatio={stripRatio} pageLabel={<span style={{ display: "flex", gap: 18, alignItems: "center" }}><span>Terms and Conditions – Quotation {qt.reference} – Page {n} of {total}</span><span>Initial: <span style={{ display: "inline-block", width: 60, borderBottom: "1px solid #666" }} /></span></span>} />} />
       </div>
@@ -1034,7 +1067,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
             <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.2, color: COLORS.ink }}>The Ledger</div>
-            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-18 (22 Dec)</div>
+            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-20 (23 Dec)</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -1247,6 +1280,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
   const sectionsOnly = sectioned && layout === "sections";
   const compact = sectioned && layout === "compact"; // one plain line per section: title, qty 1, section price
   const td = { padding: dense ? "2px 6px" : "6px 6px" };
+  const GALV = { backgroundColor: "#dadfe3", backgroundImage: "linear-gradient(#e9ecef, #cdd3d8)", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" };
   const hp = "3px 6px";
   const R = { textAlign: "right" };
   const keep = { breakInside: "avoid", pageBreakInside: "avoid" };
@@ -1302,12 +1336,12 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: dense ? 10 : 11.5 }}>
       <thead style={{ display: "table-header-group" }}>
-        <tr style={{ background: "linear-gradient(#eceff1, #d6dbdf)", borderTop: `${dense ? 2 : 3}px solid #111`, borderBottom: `${dense ? 2 : 3}px solid ${COLORS.rust}`, fontSize: dense ? 10.5 : 11 }}>
-          <th style={{ textAlign: "left", padding: "3px 6px" }}>Description</th>
-          {!sectionsOnly && <th style={{ textAlign: "right", padding: "3px 6px" }}>Qty</th>}
-          {!sectionsOnly && <th style={{ textAlign: "right", padding: "3px 6px" }}>Unit price</th>}
-          {sectionsOnly && <th style={{ padding: "6px" }} colSpan={2}></th>}
-          <th style={{ textAlign: "right", padding: "3px 6px" }}>Amount</th>
+        <tr style={{ borderTop: `${dense ? 2 : 3}px solid #111`, borderBottom: `${dense ? 2 : 3}px solid ${COLORS.rust}`, fontSize: dense ? 10.5 : 11 }}>
+          <th style={{ ...GALV, textAlign: "left", padding: "3px 6px" }}>Description</th>
+          {!sectionsOnly && <th style={{ ...GALV, textAlign: "right", padding: "3px 6px" }}>Qty</th>}
+          {!sectionsOnly && <th style={{ ...GALV, textAlign: "right", padding: "3px 6px" }}>Unit price</th>}
+          {sectionsOnly && <th style={{ ...GALV, padding: "6px" }} colSpan={2}></th>}
+          <th style={{ ...GALV, textAlign: "right", padding: "3px 6px" }}>Amount</th>
         </tr>
       </thead>
       <tbody>
