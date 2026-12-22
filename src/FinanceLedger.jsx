@@ -736,11 +736,11 @@ function LetterheadHeader({ docTitle, vatRegistered, vatNumber, compact }) {
   );
 }
 
-function LetterheadFooter({ pageLabel, compact }) {
+function LetterheadFooter({ pageLabel, compact, stripRatio }) {
   const B = useBranding();
   return (
     <div style={{ borderTop: `1px solid ${COLORS.line}`, marginTop: compact ? 12 : 30, paddingTop: compact ? 7 : 14, breakInside: "avoid", pageBreakInside: "avoid" }}>
-      {B.footer_strip && <img src={B.footer_strip} alt="" style={compact ? { width: "auto", maxWidth: "100%", maxHeight: 62, height: "auto", display: "block", margin: "0 auto", borderRadius: 3 } : { width: "100%", height: "auto", display: "block", borderRadius: 4 }} />}
+      {B.footer_strip && <img src={B.footer_strip} alt="" style={compact ? { width: "100%", height: "auto", aspectRatio: String(stripRatio || 5.3), objectFit: "fill", display: "block", borderRadius: 3 } : { width: "100%", height: "auto", display: "block", borderRadius: 4 }} />}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, marginTop: compact ? 5 : 10 }}>
         <div style={{ fontSize: 10, color: COLORS.textMute, maxWidth: compact ? 560 : 380 }}>
           {B.slogan && <div style={{ fontStyle: "italic", fontWeight: 600, color: COLORS.rust }}>{B.slogan}</div>}
@@ -752,8 +752,19 @@ function LetterheadFooter({ pageLabel, compact }) {
   );
 }
 
+function useStripRatio(src) {
+  const [r, setR] = useState(5.3);
+  useEffect(() => {
+    if (!src) return; let on = true; const im = new Image();
+    im.onload = () => { if (on && im.naturalHeight) setR(im.naturalWidth / im.naturalHeight); };
+    im.src = src; return () => { on = false; };
+  }, [src]);
+  return r;
+}
+
 function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
   const B = useBranding();
+  const stripRatio = useStripRatio(B.footer_strip);
   if (!target) return null;
   const compact = target.type === "quote"; // sales quotations use the compact one-page layout
   const qt = compact ? target.payload.quote : null;
@@ -780,13 +791,13 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
       {target.type === "payrollSummary" && <PayrollSummaryDoc {...target.payload} />}
       {target.type === "steelQuote" && <SteelQuoteDoc {...target.payload} />}
       {target.type === "steelBreakdown" && <SteelBreakdownDoc {...target.payload} />}
-      <LetterheadFooter pageLabel={`Generated ${fmtLongDate(todayISO())}`} compact={compact} />
+      <LetterheadFooter pageLabel={`Generated ${fmtLongDate(todayISO())}`} compact={compact} stripRatio={stripRatio} />
     </div>
     {termsBlocks && (
       <div data-pdfsection="terms" style={{ breakBefore: "page", pageBreakBefore: "always" }}>
-        <TermsPages blocks={termsBlocks}
+        <TermsPages blocks={termsBlocks} footerH={B.footer_strip ? Math.round((720 - 44) / stripRatio) + 74 : 80}
           header={<LetterheadHeader vatRegistered={vatRegistered} vatNumber={vatNumber} compact />}
-          footer={(n, total) => <LetterheadFooter compact pageLabel={<span style={{ display: "flex", gap: 18, alignItems: "center" }}><span>Terms and Conditions – Quotation {qt.reference} – Page {n} of {total}</span><span>Initial: <span style={{ display: "inline-block", width: 60, borderBottom: "1px solid #666" }} /></span></span>} />} />
+          footer={(n, total) => <LetterheadFooter compact stripRatio={stripRatio} pageLabel={<span style={{ display: "flex", gap: 18, alignItems: "center" }}><span>Terms and Conditions – Quotation {qt.reference} – Page {n} of {total}</span><span>Initial: <span style={{ display: "inline-block", width: 60, borderBottom: "1px solid #666" }} /></span></span>} />} />
       </div>
     )}
     </>
@@ -1023,7 +1034,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
             <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.2, color: COLORS.ink }}>The Ledger</div>
-            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-17 (22 Dec)</div>
+            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-18 (22 Dec)</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -1291,7 +1302,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: dense ? 10 : 11.5 }}>
       <thead style={{ display: "table-header-group" }}>
-        <tr style={{ background: "#f4f5f6", borderTop: `${dense ? 2 : 3}px solid ${COLORS.rust}`, borderBottom: `${dense ? 2 : 3}px solid ${COLORS.rust}`, fontSize: dense ? 10.5 : 11 }}>
+        <tr style={{ background: "linear-gradient(#eceff1, #d6dbdf)", borderTop: `${dense ? 2 : 3}px solid #111`, borderBottom: `${dense ? 2 : 3}px solid ${COLORS.rust}`, fontSize: dense ? 10.5 : 11 }}>
           <th style={{ textAlign: "left", padding: "3px 6px" }}>Description</th>
           {!sectionsOnly && <th style={{ textAlign: "right", padding: "3px 6px" }}>Qty</th>}
           {!sectionsOnly && <th style={{ textAlign: "right", padding: "3px 6px" }}>Unit price</th>}

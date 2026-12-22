@@ -22,6 +22,11 @@ function SignatureBlock() {
         <div style={{ flex: 1 }}><div style={line} /><div style={lbl}>Name</div></div>
         <div style={{ flex: 1 }}><div style={line} /><div style={lbl}>Signature</div></div>
       </div>
+      <div style={{ display: "flex", gap: 30, marginTop: 22 }}>
+        <div style={{ flex: 1 }}><div style={line} /><div style={lbl}>Witness – full name</div></div>
+        <div style={{ flex: 1 }}><div style={line} /><div style={lbl}>Witness – signature</div></div>
+        <div style={{ flex: 1 }}><div style={line} /><div style={lbl}>Date</div></div>
+      </div>
     </div>
   );
 }
@@ -36,30 +41,30 @@ export function TermsBlock({ b }) {
   return <div style={{ ...base, paddingBottom: 3 }}><Rich text={b.text} /></div>;
 }
 
-function Page({ header, footer, children, bodyRef, last }) {
+function Page({ header, footer, footerH, children, bodyRef, last }) {
   return (
     <div className="tc-page" style={{ width: TC_W, height: TC_H, boxSizing: "border-box", margin: "0 auto", padding: "12px 22px 10px", display: "flex", flexDirection: "column", background: "#fff", overflow: "hidden", breakAfter: last ? "auto" : "page", pageBreakAfter: last ? "auto" : "always", fontFamily: "'Inter', sans-serif", textRendering: "geometricPrecision", fontKerning: "none" }}>
-      <div style={{ height: 94, flex: "none", overflow: "hidden" }}>{header}</div>
+      {header && <div style={{ height: 94, flex: "none", overflow: "hidden" }}>{header}</div>}
       <div ref={bodyRef} style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>{children}</div>
-      <div style={{ height: 136, flex: "none", overflow: "hidden" }}>{footer}</div>
+      <div style={{ height: footerH || 136, flex: "none", overflow: "hidden" }}>{footer}</div>
     </div>
   );
 }
 
 // Lays the terms out over as many fixed A4 pages as needed. Every page carries the letterhead and the branded footer.
-export function TermsPages({ blocks, header, footer }) {
+export function TermsPages({ blocks, header, footer, footerH }) {
   const [pages, setPages] = useState(null);
   const [tick, setTick] = useState(0);
-  const mRef = useRef(null), bodyRef = useRef(null);
+  const mRef = useRef(null), bodyRef = useRef(null), bodyRef2 = useRef(null);
   const key = JSON.stringify(blocks);
 
   useLayoutEffect(() => {
-    const m = mRef.current, body = bodyRef.current; if (!m || !body) return;
-    const avail = Math.floor(body.clientHeight * 0.97) - 4, kids = [...m.children];
+    const m = mRef.current, body = bodyRef.current, body2 = bodyRef2.current; if (!m || !body || !body2) return;
+    const aFirst = Math.floor(body.clientHeight * 0.97) - 4, aRest = Math.floor(body2.clientHeight * 0.97) - 4, kids = [...m.children];
     const out = []; let cur = [], used = 0;
     blocks.forEach((b, i) => {
       const h = kids[i] ? kids[i].offsetHeight : 14;
-      if (used + h > avail && cur.length) {
+      if (used + h > (out.length === 0 ? aFirst : aRest) && cur.length) {
         // never leave a heading alone at the bottom of a page
         const carry = []; while (cur.length && blocks[cur[cur.length - 1]].kind === "heading") carry.unshift(cur.pop());
         out.push(cur); cur = [...carry]; used = carry.reduce((s, j) => s + (kids[j]?.offsetHeight || 14), 0);
@@ -68,7 +73,7 @@ export function TermsPages({ blocks, header, footer }) {
     });
     if (cur.length) out.push(cur);
     setPages(out);
-  }, [key, tick]);
+  }, [key, tick, footerH]);
 
   useLayoutEffect(() => { // fonts arrive late: lay out again once they are in
     let on = true; if (document.fonts?.ready) document.fonts.ready.then(() => on && setTick(t => t + 1));
@@ -79,13 +84,14 @@ export function TermsPages({ blocks, header, footer }) {
   const measurer = createPortal(
     <div className="tc-measure" style={{ position: "fixed", left: -20000, top: 0, width: TC_W, visibility: "hidden", pointerEvents: "none" }}>
       <div ref={mRef} style={{ width: TC_W - 44, textRendering: "geometricPrecision", fontKerning: "none", fontFamily: "'Inter', sans-serif" }}>{blocks.map((b, i) => <div key={i}><TermsBlock b={b} /></div>)}</div>
-      <Page header={header} footer={footer(88, 88)} bodyRef={bodyRef} last />
+      <Page header={header} footer={footer(88, 88)} footerH={footerH} bodyRef={bodyRef} last />
+      <Page footer={footer(88, 88)} footerH={footerH} bodyRef={bodyRef2} last />
     </div>, document.body);
   return (
     <>
       {measurer}
       {(pages || [blocks.map((_, i) => i)]).map((idx, pi) => (
-        <Page key={pi} header={header} footer={footer(pi + 1, total)} last={pi === total - 1}>
+        <Page key={pi} header={pi === 0 ? header : null} footer={footer(pi + 1, total)} footerH={footerH} last={pi === total - 1}>
           {idx.map(i => <TermsBlock key={i} b={blocks[i]} />)}
         </Page>
       ))}
