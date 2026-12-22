@@ -583,9 +583,9 @@ if (!authChecked) return null;
         .ledger-row-line { border-bottom: 1px solid ${COLORS.line}; }
         .print-only { display: none; }
         @media print {
-          body * { visibility: hidden; }
-          .print-only, .print-only * { visibility: visible; }
-          .print-only { display: block; position: absolute; top: 0; left: 0; width: 100%; }
+          #root > div > *:not(.print-only) { display: none !important; }
+          html, body { background: #fff !important; height: auto !important; }
+          .print-only { display: block; width: 100%; }
         }
         @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
       `}</style>
@@ -710,19 +710,20 @@ function LoginGate({ onSubmit, authError }) {
 }
 
 // ---------- Letterhead (used on every generated/printed document) ----------
-function LetterheadHeader({ docTitle, vatRegistered, vatNumber }) {
+function LetterheadHeader({ docTitle, vatRegistered, vatNumber, compact }) {
   const B = useBranding();
+  const fs = compact ? 10 : 11;
   return (
-    <div style={{ borderBottom: `3px solid ${COLORS.rust}`, paddingBottom: 14, marginBottom: 22, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
-{B.logo ? <img src={B.logo} alt="Company logo" style={{ height: 105, objectFit: "contain" }} /> : <div />}
+    <div style={{ borderBottom: `${compact ? 2 : 3}px solid ${COLORS.rust}`, paddingBottom: compact ? 7 : 14, marginBottom: compact ? 10 : 22, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
+{B.logo ? <img src={B.logo} alt="Company logo" style={{ height: compact ? 72 : 105, objectFit: "contain" }} /> : <div />}
       <div style={{ textAlign: "right" }}>
-        <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, color: COLORS.ink }}>{B.name}</div>
-        <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.5, color: COLORS.rust }}>{B.tagline}</div>
-        <div style={{ fontSize: 11, color: COLORS.textMute, marginTop: 2 }}>{B.services}</div>
-        <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.address}</div>
-        <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.contact}</div>
-        <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.web}</div>
-        {vatRegistered && vatNumber && <div style={{ fontSize: 11, color: COLORS.textMute }}>VAT No: {vatNumber}</div>}
+        <div className="ledger-serif" style={{ fontSize: compact ? 17 : 20, fontWeight: 700, color: COLORS.ink }}>{B.name}</div>
+        <div style={{ fontSize: fs, fontWeight: 700, letterSpacing: 0.5, color: COLORS.rust }}>{B.tagline}</div>
+        <div style={{ fontSize: fs, color: COLORS.textMute, marginTop: 2 }}>{B.services}</div>
+        <div style={{ fontSize: fs, color: COLORS.textMute }}>{B.address}</div>
+        <div style={{ fontSize: fs, color: COLORS.textMute }}>{B.contact}</div>
+        <div style={{ fontSize: fs, color: COLORS.textMute }}>{B.web}</div>
+        {vatRegistered && vatNumber && <div style={{ fontSize: fs, color: COLORS.textMute }}>VAT No: {vatNumber}</div>}
       </div>
       {docTitle && (
         <div style={{ position: "absolute" }} />
@@ -731,17 +732,17 @@ function LetterheadHeader({ docTitle, vatRegistered, vatNumber }) {
   );
 }
 
-function LetterheadFooter({ pageLabel }) {
+function LetterheadFooter({ pageLabel, compact }) {
   const B = useBranding();
   return (
-    <div style={{ borderTop: `1px solid ${COLORS.line}`, marginTop: 30, paddingTop: 14 }}>
-      {B.footer_strip && <img src={B.footer_strip} alt="" style={{ width: "100%", height: "auto", display: "block", borderRadius: 4 }} />}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, marginTop: 10 }}>
+    <div style={{ borderTop: `1px solid ${COLORS.line}`, marginTop: compact ? 12 : 30, paddingTop: compact ? 7 : 14, breakInside: "avoid", pageBreakInside: "avoid" }}>
+      {B.footer_strip && <img src={B.footer_strip} alt="" style={compact ? { width: "auto", maxWidth: "100%", maxHeight: 62, height: "auto", display: "block", margin: "0 auto", borderRadius: 3 } : { width: "100%", height: "auto", display: "block", borderRadius: 4 }} />}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, marginTop: compact ? 5 : 10 }}>
         <div style={{ fontSize: 10, color: COLORS.textMute, maxWidth: 380 }}>
           {B.slogan && <div style={{ fontStyle: "italic", fontWeight: 600, color: COLORS.rust }}>{B.slogan}</div>}
           {pageLabel && <div style={{ marginTop: 4 }}>{pageLabel}</div>}
         </div>
-        {B.qr ? <img src={B.qr} alt="QR code" style={{ width: 64, height: 64 }} /> : <div />}
+        {B.qr ? <img src={B.qr} alt="QR code" style={{ width: compact ? 46 : 64, height: compact ? 46 : 64 }} /> : <div />}
       </div>
     </div>
   );
@@ -749,10 +750,12 @@ function LetterheadFooter({ pageLabel }) {
 
 function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
   if (!target) return null;
+  const compact = target.type === "quote"; // sales quotations use the compact one-page layout
   return (
-    <div style={{ fontFamily: "'Inter', sans-serif", color: COLORS.textMain, background: "#fff", padding: "36px 40px", maxWidth: 800, margin: "0 auto" }}>
+    <div style={{ fontFamily: "'Inter', sans-serif", color: COLORS.textMain, background: "#fff", padding: compact ? "10px 14px" : "36px 40px", maxWidth: 800, margin: "0 auto" }}>
+      {compact && <style>{`@media print { @page { size: A4; margin: 8mm; } }`}</style>}
       <style>{`${FONT_IMPORT} .ledger-serif { font-family: '"'"'Fraunces'"'"', serif; } .ledger-mono { font-family: '"'"'IBM Plex Mono'"'"', monospace; font-variant-numeric: tabular-nums; }`}</style>
-      <LetterheadHeader vatRegistered={vatRegistered} vatNumber={vatNumber} />
+      <LetterheadHeader vatRegistered={vatRegistered} vatNumber={vatNumber} compact={compact} />
       {target.type === "monthlyReport" && <MonthlyReportDoc {...target.payload} />}
       {target.type === "annualReport" && <AnnualReportDoc {...target.payload} />}
       {target.type === "invoice" && <InvoiceDoc {...target.payload} vatRegistered={vatRegistered} vatRate={vatRate} />}
@@ -768,7 +771,7 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
       {target.type === "payrollSummary" && <PayrollSummaryDoc {...target.payload} />}
       {target.type === "steelQuote" && <SteelQuoteDoc {...target.payload} />}
       {target.type === "steelBreakdown" && <SteelBreakdownDoc {...target.payload} />}
-      <LetterheadFooter pageLabel={`Generated ${fmtLongDate(todayISO())}`} />
+      <LetterheadFooter pageLabel={`Generated ${fmtLongDate(todayISO())}`} compact={compact} />
     </div>
   );
 }
@@ -958,35 +961,35 @@ function QuoteDoc({ quote, vatRegistered, vatRate }) {
   const ciQ = quote.clientInfo || { name: quote.client };
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
         <div style={{ maxWidth: "48%" }}>
-          <div style={{ fontSize: 10, color: COLORS.textMute, textTransform: "uppercase" }}>Prepared for</div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{ciQ.name}</div>
-          {ciQ.reg && <div style={{ fontSize: 10, color: COLORS.textMute, marginTop: 2 }}>Reg: {ciQ.reg}</div>}
-          {ciQ.vat && <div style={{ fontSize: 10, color: COLORS.textMute }}>VAT: {ciQ.vat}</div>}
-          {ciQ.address && <div style={{ fontSize: 10, color: COLORS.textMute }}>{ciQ.address}</div>}
-          {ciQ.contact && <div style={{ fontSize: 10, color: COLORS.textMute }}>Contact: {ciQ.contact}</div>}
-          {ciQ.phone && <div style={{ fontSize: 10, color: COLORS.textMute }}>Tel: {ciQ.phone}</div>}
-          {ciQ.email && <div style={{ fontSize: 10, color: COLORS.textMute }}>{ciQ.email}</div>}
+          <div style={{ fontSize: 9, color: COLORS.textMute, textTransform: "uppercase" }}>Prepared for</div>
+          <div style={{ fontSize: 12, fontWeight: 600 }}>{ciQ.name}</div>
+          {ciQ.reg && <div style={{ fontSize: 9, color: COLORS.textMute, marginTop: 2 }}>Reg: {ciQ.reg}</div>}
+          {ciQ.vat && <div style={{ fontSize: 9, color: COLORS.textMute }}>VAT: {ciQ.vat}</div>}
+          {ciQ.address && <div style={{ fontSize: 9, color: COLORS.textMute }}>{ciQ.address}</div>}
+          {ciQ.contact && <div style={{ fontSize: 9, color: COLORS.textMute }}>Contact: {ciQ.contact}</div>}
+          {ciQ.phone && <div style={{ fontSize: 9, color: COLORS.textMute }}>Tel: {ciQ.phone}</div>}
+          {ciQ.email && <div style={{ fontSize: 9, color: COLORS.textMute }}>{ciQ.email}</div>}
         </div>
         <div style={{ textAlign: "right" }}>
-          <div className="ledger-serif" style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>Quotation</div>
-          {quote.reference && <div className="ledger-serif" style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{quote.reference}</div>}
-          <div style={{ fontSize: 11 }}><span style={{ color: COLORS.textMute }}>Date: </span><span className="ledger-mono">{quote.issueDate}</span></div>
-          {quote.project && <div style={{ fontSize: 12, fontWeight: 700, marginTop: 3 }}>{quote.project}</div>}
-          <div style={{ fontSize: 11, marginTop: 3 }}><span style={{ color: COLORS.textMute }}>Valid until: </span><span className="ledger-mono">{quote.validUntil}</span></div>
-          <div style={{ fontSize: 11, marginTop: 4, fontWeight: 700, color: COLORS.brass, textTransform: "uppercase" }}>{quote.status}</div>
+          <div className="ledger-serif" style={{ fontSize: 14, fontWeight: 700, marginBottom: 1 }}>Quotation</div>
+          {quote.reference && <div className="ledger-serif" style={{ fontSize: 14, fontWeight: 700, marginBottom: 2 }}>{quote.reference}</div>}
+          <div style={{ fontSize: 10 }}><span style={{ color: COLORS.textMute }}>Date: </span><span className="ledger-mono">{quote.issueDate}</span></div>
+          {quote.project && <div style={{ fontSize: 11, fontWeight: 700, marginTop: 2 }}>{quote.project}</div>}
+          <div style={{ fontSize: 10, marginTop: 2 }}><span style={{ color: COLORS.textMute }}>Valid until: </span><span className="ledger-mono">{quote.validUntil}</span></div>
+          <div style={{ fontSize: 10, marginTop: 2, fontWeight: 700, color: COLORS.brass, textTransform: "uppercase" }}>{quote.status}</div>
         </div>
       </div>
-            <ItemsTable layout={quote.layout} items={quote.items} fallbackAmount={quote.amount} fallbackLabel="Services quoted" totalLabel="Total quoted" vatRegistered={vatRegistered} vatRate={vatRate} />
-      <div style={{ marginTop: 20, paddingTop: 14, borderTop: `1px solid ${COLORS.line}`, display: "flex", justifyContent: "space-between", gap: 16 }}>
-        <div style={{ fontSize: 11, color: COLORS.textMute }}>
-          <div style={{ fontWeight: 700, color: COLORS.textMain, marginBottom: 3, textTransform: "uppercase", letterSpacing: 0.4 }}>Banking details</div>
+            <ItemsTable dense layout={quote.layout} items={quote.items} fallbackAmount={quote.amount} fallbackLabel="Services quoted" totalLabel="Total quoted" vatRegistered={vatRegistered} vatRate={vatRate} />
+      <div style={{ marginTop: 10, paddingTop: 8, borderTop: `1px solid ${COLORS.line}`, display: "flex", justifyContent: "space-between", gap: 16, breakInside: "avoid", pageBreakInside: "avoid" }}>
+        <div style={{ fontSize: 10, lineHeight: 1.35, color: COLORS.textMute }}>
+          <div style={{ fontWeight: 700, color: COLORS.textMain, marginBottom: 2, textTransform: "uppercase", letterSpacing: 0.4 }}>Banking details</div>
           <div>Bank: {B.bank}</div>
           <div>Branch: {B.branch_name} ({B.branch_code})</div>
           <div>Account number: {B.account_number}</div>
         </div>
-        <div style={{ fontSize: 9, color: COLORS.textMute, alignSelf: "flex-end", textAlign: "right", maxWidth: 260 }}>{B.note_enabled ? B.note_text : ""}</div>
+        <div style={{ fontSize: 8, color: COLORS.textMute, alignSelf: "flex-end", textAlign: "right", maxWidth: 260 }}>{B.note_enabled ? B.note_text : ""}</div>
       </div>
     </div>
   );
@@ -1003,7 +1006,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
             <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.2, color: COLORS.ink }}>The Ledger</div>
-            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-15 (8 Dec)</div>
+            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-16 (22 Dec)</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -1208,14 +1211,15 @@ function LineItemsEditor({ items, setItems, layout, setLayout }) {
   );
 }
 
-function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegistered, vatRate, layout }) {
+function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegistered, vatRate, layout, dense }) {
   const list = (items && items.length > 0) ? items : [{ id: "legacy", description: fallbackLabel || "Services rendered", quantity: 1, unitPrice: fallbackAmount || 0 }];
   const total = computeItemsTotal(list);
   const groups = groupSections(list);
   const sectioned = list.some(it => it.type === "section");
   const sectionsOnly = sectioned && layout === "sections";
   const compact = sectioned && layout === "compact"; // one plain line per section: title, qty 1, section price
-  const td = { padding: "10px 6px" };
+  const td = { padding: dense ? "3px 6px" : "10px 6px" };
+  const hp = dense ? "4px 6px" : "9px 6px";
   const R = { textAlign: "right" };
   const keep = { breakInside: "avoid", pageBreakInside: "avoid" };
   const rowsOut = [];
@@ -1234,7 +1238,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
     if (g.title !== null) {
       rowsOut.push(
         <tr key={"h" + g.id + gi} style={{ ...keep, background: COLORS.paperDark }}>
-          <td colSpan={sectionsOnly ? 3 : 4} style={{ padding: "9px 6px", fontWeight: 700, fontSize: 13 }}>{sentenceCase(g.title) || "—"}</td>
+          <td colSpan={sectionsOnly ? 3 : 4} style={{ padding: hp, fontWeight: 700, fontSize: 13 }}>{sentenceCase(g.title) || "—"}</td>
           {sectionsOnly && <td style={{ padding: "9px 6px", ...R, fontWeight: 700 }} className="ledger-mono">{fmtMoney(g.total)}</td>}
         </tr>
       );
@@ -1248,7 +1252,7 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
             <tr key={it.id} style={{ ...keep, borderBottom: `1px solid ${COLORS.line}` }}>
               <td style={td}>{sentenceCase(it.description) || "—"}</td>
               <td style={{ ...td, ...R }} className="ledger-mono">{fmtQtyShown(it.quantity)}{it.unit ? <span style={{ fontSize: 10, marginLeft: 3, fontFamily: "inherit", color: COLORS.textMute }}>{it.unit}</span> : null}</td>
-              <td style={{ ...td, ...R }} className="ledger-mono">{fmtMoney(toNum(it.unitPrice))}</td>
+              <td style={{ ...td, ...R, paddingRight: dense ? 10 : 6 }} className="ledger-mono">{fmtMoney(toNum(it.unitPrice))}</td>
               <td style={{ ...td, ...R }} className="ledger-mono">{fmtMoney(toNum(it.quantity) * toNum(it.unitPrice))}</td>
             </tr>
           );
@@ -1257,8 +1261,8 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
       if (g.title !== null) {
         rowsOut.push(
           <tr key={"t" + g.id + gi} style={{ ...keep, borderTop: `1px solid ${COLORS.ink}` }}>
-            <td colSpan={3} style={{ padding: "8px 6px", ...R, fontWeight: 700, fontSize: 12 }}>Total – {sentenceCase(g.title) || "section"}</td>
-            <td style={{ padding: "8px 6px", ...R, fontWeight: 700 }} className="ledger-mono">{fmtMoney(g.total)}</td>
+            <td colSpan={3} style={{ padding: dense ? "4px 6px" : "8px 6px", ...R, fontWeight: 700, fontSize: 12 }}>Total – {sentenceCase(g.title) || "section"}</td>
+            <td style={{ padding: dense ? "4px 6px" : "8px 6px", ...R, fontWeight: 700 }} className="ledger-mono">{fmtMoney(g.total)}</td>
           </tr>
         );
       }
@@ -1268,21 +1272,21 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
   const named = groups.filter(g => g.title !== null);
   const showSummary = sectioned && !sectionsOnly && !compact && named.length > 1;
   return (
-    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: dense ? 11 : 13 }}>
       <thead style={{ display: "table-header-group" }}>
-        <tr style={{ borderBottom: `2px solid ${COLORS.ink}` }}>
-          <th style={{ textAlign: "left", padding: "6px" }}>Description</th>
-          {!sectionsOnly && <th style={{ textAlign: "right", padding: "6px" }}>Qty</th>}
-          {!sectionsOnly && <th style={{ textAlign: "right", padding: "6px" }}>Unit price</th>}
+        <tr style={dense ? { background: "#eceef0", borderTop: `1.5px solid ${COLORS.rust}`, borderBottom: `1.5px solid ${COLORS.rust}` } : { borderBottom: `2px solid ${COLORS.ink}` }}>
+          <th style={{ textAlign: "left", padding: dense ? "4px 6px" : "6px" }}>Description</th>
+          {!sectionsOnly && <th style={{ textAlign: "right", padding: dense ? "4px 6px" : "6px" }}>Qty</th>}
+          {!sectionsOnly && <th style={{ textAlign: "right", padding: dense ? "4px 6px" : "6px" }}>Unit price</th>}
           {sectionsOnly && <th style={{ padding: "6px" }} colSpan={2}></th>}
-          <th style={{ textAlign: "right", padding: "6px" }}>Amount</th>
+          <th style={{ textAlign: "right", padding: dense ? "4px 6px" : "6px" }}>Amount</th>
         </tr>
       </thead>
       <tbody>
         {rowsOut}
         {showSummary && (
           <>
-            <tr style={{ ...keep, background: COLORS.paperDark }}><td colSpan={4} style={{ padding: "9px 6px", fontWeight: 700, fontSize: 13 }}>Summary of sections</td></tr>
+            <tr style={{ ...keep, background: COLORS.paperDark }}><td colSpan={4} style={{ padding: hp, fontWeight: 700, fontSize: 13 }}>Summary of sections</td></tr>
             {named.map((g, i) => (
               <tr key={"s" + g.id + i} style={{ ...keep, borderBottom: `1px solid ${COLORS.line}` }}>
                 <td colSpan={3} style={{ padding: "6px" }}>{sentenceCase(g.title)}</td>
@@ -1294,18 +1298,18 @@ function ItemsTable({ items, fallbackAmount, fallbackLabel, totalLabel, vatRegis
       </tbody>
       <tfoot style={{ display: "table-row-group" }}>
         <tr>
-          <td colSpan={3} style={{ padding: "10px 6px", textAlign: "right", fontWeight: vatRegistered ? 400 : 700 }}>{vatRegistered ? "Subtotal" : (totalLabel || "Total")}</td>
-          <td style={{ padding: "10px 6px", textAlign: "right", fontWeight: vatRegistered ? 400 : 700 }} className="ledger-mono">{fmtMoney(total)}</td>
+          <td colSpan={3} style={{ padding: dense ? "4px 6px" : "10px 6px", textAlign: "right", fontWeight: vatRegistered ? 400 : 700, ...(dense && !vatRegistered ? { background: "#eceef0", fontSize: 13, borderTop: `1px solid ${COLORS.line}` } : {}) }}>{vatRegistered ? "Subtotal" : (totalLabel || "Total")}</td>
+          <td style={{ padding: dense ? "4px 6px" : "10px 6px", textAlign: "right", fontWeight: vatRegistered ? 400 : 700, ...(dense && !vatRegistered ? { background: "#eceef0", fontSize: 13, color: COLORS.rust, borderTop: `1px solid ${COLORS.line}` } : {}) }} className="ledger-mono">{fmtMoney(total)}</td>
         </tr>
         {vatRegistered && (
           <>
             <tr>
-              <td colSpan={3} style={{ padding: "4px 6px", textAlign: "right" }}>{`VAT (${vatRate}%)`}</td>
-              <td style={{ padding: "4px 6px", textAlign: "right" }} className="ledger-mono">{fmtMoney(total * (Number(vatRate) || 0) / 100)}</td>
+              <td colSpan={3} style={{ padding: dense ? "2px 6px" : "4px 6px", textAlign: "right" }}>{`VAT (${vatRate}%)`}</td>
+              <td style={{ padding: dense ? "2px 6px" : "4px 6px", textAlign: "right" }} className="ledger-mono">{fmtMoney(total * (Number(vatRate) || 0) / 100)}</td>
             </tr>
             <tr>
-              <td colSpan={3} style={{ padding: "10px 6px", textAlign: "right", fontWeight: 700, borderTop: `1px solid ${COLORS.line}` }}>{totalLabel || "Total"}</td>
-              <td style={{ padding: "10px 6px", textAlign: "right", fontWeight: 700, borderTop: `1px solid ${COLORS.line}` }} className="ledger-mono">{fmtMoney(total * (1 + (Number(vatRate) || 0) / 100))}</td>
+              <td colSpan={3} style={{ padding: dense ? "5px 6px" : "10px 6px", textAlign: "right", fontWeight: 700, borderTop: `1px solid ${COLORS.line}`, ...(dense ? { background: "#eceef0", fontSize: 13 } : {}) }}>{totalLabel || "Total"}</td>
+              <td style={{ padding: dense ? "5px 6px" : "10px 6px", textAlign: "right", fontWeight: 700, borderTop: `1px solid ${COLORS.line}`, ...(dense ? { background: "#eceef0", fontSize: 13, color: COLORS.rust } : {}) }} className="ledger-mono">{fmtMoney(total * (1 + (Number(vatRate) || 0) / 100))}</td>
             </tr>
           </>
         )}
