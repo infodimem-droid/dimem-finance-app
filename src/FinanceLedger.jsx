@@ -12,6 +12,7 @@ import { BankInboxModule } from "./modules/bankinbox.jsx";
 import { AllocPicker, allocComplete, AllocBadge, postTransaction, allocateExisting, bulkAllocate, bulkCategory, OVERHEAD } from "./modules/alloc.jsx";
 import { BankBalanceCard, bankBalanceFor } from "./modules/bankbalance.jsx";
 import SteelModule, { SteelQuoteDoc, SteelBreakdownDoc } from './modules/steel.jsx';
+import PrefabModule, { PrefabBreakdownDoc } from './modules/prefab.jsx';
 import ContractorsModule from './modules/contractors.jsx';
 import StockModule, { StockListDoc } from './modules/stock.jsx';
 import AssetsModule from './modules/assets.jsx';
@@ -540,6 +541,7 @@ const [authChecked, setAuthChecked] = useState(false);
     { id: "reports", label: "Reports" },
     { id: "projects", label: "Projects" },
     { id: "steel", label: "Steel Costing" },
+    { id: "prefab", label: "Prefab" },
     { id: "contractors", label: "Contractors" },
     { id: "stock", label: "Stock" },
     { id: "assets", label: "Assets" },
@@ -631,6 +633,8 @@ if (!authChecked) return null;
           <ProjectsModule projects={projects} reload={fetchProjects} canEdit={canEditModule(userRole, "projects")} />
         ) : tab === "steel" ? (
           <SteelModule clients={clients} reloadProjects={fetchProjects} vatRegistered={vatRegistered} vatRate={vatRate} onPrint={setPrintTarget} onCreateQuote={createQuoteFromEstimate} projects={projects} canEdit={canEditModule(userRole, "steel")} />
+        ) : tab === "prefab" ? (
+          <PrefabModule clients={clients} reloadProjects={fetchProjects} vatRegistered={vatRegistered} vatRate={vatRate} onPrint={setPrintTarget} onCreateQuote={createQuoteFromEstimate} projects={projects} canEdit={canEditModule(userRole, "prefab")} />
         ) : tab === "hr" ? (
           <HRModule canEdit={canEditModule(userRole, "hr")} addTransaction={addTransaction} onPrint={setPrintTarget} onSend={openEmail} userEmail={userEmail} />
         ) : tab === "branding" ? (
@@ -823,6 +827,7 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
       {target.type === "timesheet" && <TimesheetDoc {...target.payload} />}
       {target.type === "payrollSummary" && <PayrollSummaryDoc {...target.payload} />}
       {target.type === "steelQuote" && <SteelQuoteDoc {...target.payload} />}
+      {target.type === "prefabBreakdown" && <PrefabBreakdownDoc {...target.payload} />}
       {target.type === "steelBreakdown" && <SteelBreakdownDoc {...target.payload} />}
       <LetterheadFooter pageLabel={`Generated ${fmtLongDate(todayISO())}`} compact={compact} stripRatio={stripRatio} />
     </div>
@@ -1067,7 +1072,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
             <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.2, color: COLORS.ink }}>The Ledger</div>
-            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-21 (23 Dec)</div>
+            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-22 (23 Dec)</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>

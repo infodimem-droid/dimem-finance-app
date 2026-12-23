@@ -253,3 +253,10 @@ TERMS AND CONDITIONS (phase 12)
 * New "Letters" tab: choose the subject type, pick the recipient (client / supplier / employee / other), edit the text, Save & print or e-mail. Texts in [brackets] are fields to fill. The wording is generic - review it before sending.
 * Typing fix: the cursor no longer disappears after each letter (Steel Costing section name, material search, and other forms).
 * Run supabase/phase12.sql (one query) before using Letters / Terms.
+
+v22 (23 Dec) – PREFAB ESTIMATOR
+- New "Prefab" tab (after Steel Costing). Run supabase/phase13.sql ONCE in Supabase (new query) before using it.
+- Unit types from your cost estimator (classroom, expandable house, foldable, capsule, upper floor, toilet block, blank), with all sections and your prices.
+- Every quantity, unit and price is editable. "Prefab price list" tab edits the standard prices for future sections.
+- "+ Add from steel price list" in every section pulls steel from the Steel Costing price list.
+- Create quotation -> normal SQ quote in Quotes. Create project -> project linked to the estimate and quote.

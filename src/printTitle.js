@@ -24,6 +24,7 @@ export function printTitle(t) {
     case "steelQuote": case "steelBreakdown": {
       const e = p.est || {}; return join([t.type === "steelQuote" ? "Steel quotation" : "Cost breakdown", e.number, e.client, e.name]);
     }
+    case "prefabBreakdown": { const e = p.est || {}; return join(["Prefab breakdown", e.number, e.client, e.name]); }
     case "monthlyReport": return join(["Monthly report", `${MON[(Number(p.month) || 1) - 1] || ""} ${p.year || ""}`]);
     case "annualReport": return join(["Annual report", p.year]);
     case "stockList": return `Stock list ${new Date().toISOString().slice(0, 10)}`;
