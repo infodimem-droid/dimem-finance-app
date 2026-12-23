@@ -802,7 +802,7 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
   const B = useBranding();
   const stripRatio = useStripRatio(B.footer_strip);
   if (!target) return null;
-  const compact = target.type === "quote" || target.type === "letter"; // quotations and letters use the compact layout
+  const compact = target.type === "quote" || target.type === "letter" || target.type === "invoice"; // quotations and letters use the compact layout
   const qt = target.type === "quote" ? target.payload.quote : null;
   const attach = !!qt && B.terms_enabled !== false && (qt.terms?.include ?? true);
   const termsBlocks = attach ? buildTermsBlocks(B.terms_text || DEFAULT_TERMS_TEXT, { quote_ref: qt.reference, client: qt.client, project: qt.project, date: qt.issueDate }, qt.terms?.plan || DEFAULT_PLAN, computeItemsTotal(qt.items || []), fmtMoney) : null;
@@ -985,40 +985,38 @@ function ClientStatementDoc({ client, mode, year, month, rows, opening, closing 
 function InvoiceDoc({ invoice, vatRegistered, vatRate }) {
   const B = useBranding();
   const isOverdue = invoice.status !== "paid" && new Date(invoice.dueDate) < new Date();
-  const ciI = invoice.clientInfo || { name: invoice.client };
+  const ciQ = invoice.clientInfo || { name: invoice.client };
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 20 }}>
-         <div style={{ maxWidth: "48%" }}>
-          <div style={{ fontSize: 10, color: COLORS.textMute, textTransform: "uppercase" }}>Billed to</div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{ciI.name}</div>
-          {ciI.reg && <div style={{ fontSize: 10, color: COLORS.textMute, marginTop: 2 }}>Reg: {ciI.reg}</div>}
-          {ciI.vat && <div style={{ fontSize: 10, color: COLORS.textMute }}>VAT: {ciI.vat}</div>}
-          {ciI.address && <div style={{ fontSize: 10, color: COLORS.textMute }}>{ciI.address}</div>}
-          {ciI.contact && <div style={{ fontSize: 10, color: COLORS.textMute }}>Contact: {ciI.contact}</div>}
-          {ciI.phone && <div style={{ fontSize: 10, color: COLORS.textMute }}>Tel: {ciI.phone}</div>}
-          {ciI.email && <div style={{ fontSize: 10, color: COLORS.textMute }}>{ciI.email}</div>}
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+        <div style={{ maxWidth: "48%" }}>
+          <div style={{ fontSize: 9, color: COLORS.textMute, textTransform: "uppercase" }}>Billed to</div>
+          <div style={{ fontSize: 12, fontWeight: 600 }}>{ciQ.name}</div>
+          {ciQ.reg && <div style={{ fontSize: 9, color: COLORS.textMute, marginTop: 2 }}>Reg: {ciQ.reg}</div>}
+          {ciQ.vat && <div style={{ fontSize: 9, color: COLORS.textMute }}>VAT: {ciQ.vat}</div>}
+          {ciQ.address && <div style={{ fontSize: 9, color: COLORS.textMute }}>{ciQ.address}</div>}
+          {ciQ.contact && <div style={{ fontSize: 9, color: COLORS.textMute }}>Contact: {ciQ.contact}</div>}
+          {ciQ.phone && <div style={{ fontSize: 9, color: COLORS.textMute }}>Tel: {ciQ.phone}</div>}
+          {ciQ.email && <div style={{ fontSize: 9, color: COLORS.textMute }}>{ciQ.email}</div>}
         </div>
         <div style={{ textAlign: "right" }}>
-          <div className="ledger-serif" style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>Invoice</div>
-          {invoice.reference && <div className="ledger-serif" style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{invoice.reference}</div>}
-          <div style={{ fontSize: 11 }}><span style={{ color: COLORS.textMute }}>Issued: </span><span className="ledger-mono">{invoice.issueDate}</span></div>
-          {invoice.project && <div style={{ fontSize: 12, fontWeight: 700, marginTop: 3 }}>{invoice.project}</div>}
-          <div style={{ fontSize: 11, marginTop: 3 }}><span style={{ color: COLORS.textMute }}>Due: </span><span className="ledger-mono">{invoice.dueDate}</span></div>
-          <div style={{ fontSize: 11, marginTop: 4, fontWeight: 700, color: invoice.status === "paid" ? COLORS.green : isOverdue ? COLORS.rust : COLORS.warn, textTransform: "uppercase" }}>
-            {invoice.status === "paid" ? "Paid" : isOverdue ? "Overdue" : "Unpaid"}
-          </div>
+          <div className="ledger-serif" style={{ fontSize: 14, fontWeight: 700, marginBottom: 1 }}>Invoice</div>
+          {invoice.reference && <div className="ledger-serif" style={{ fontSize: 14, fontWeight: 700, marginBottom: 2 }}>{invoice.reference}</div>}
+          <div style={{ fontSize: 10 }}><span style={{ color: COLORS.textMute }}>Issued: </span><span className="ledger-mono">{invoice.issueDate}</span></div>
+          {invoice.project && <div style={{ fontSize: 11, fontWeight: 700, marginTop: 2 }}>{invoice.project}</div>}
+          <div style={{ fontSize: 10, marginTop: 2 }}><span style={{ color: COLORS.textMute }}>Due: </span><span className="ledger-mono">{invoice.dueDate}</span></div>
+          <div style={{ fontSize: 10, marginTop: 2, fontWeight: 700, color: invoice.status === "paid" ? COLORS.green : isOverdue ? COLORS.rust : COLORS.warn, textTransform: "uppercase" }}>{invoice.status === "paid" ? "Paid" : isOverdue ? "Overdue" : "Unpaid"}</div>
         </div>
       </div>
-            <ItemsTable layout={invoice.layout} items={invoice.items} fallbackAmount={invoice.amount} fallbackLabel="Services rendered" totalLabel="Total due" vatRegistered={vatRegistered} vatRate={vatRate} />
-      <div style={{ marginTop: 20, paddingTop: 14, borderTop: `1px solid ${COLORS.line}`, display: "flex", justifyContent: "space-between", gap: 16 }}>
-        <div style={{ fontSize: 11, color: COLORS.textMute }}>
-          <div style={{ fontWeight: 700, color: COLORS.textMain, marginBottom: 3, textTransform: "uppercase", letterSpacing: 0.4 }}>Banking details</div>
+            <ItemsTable dense layout={invoice.layout} items={invoice.items} fallbackAmount={invoice.amount} fallbackLabel="Services rendered" totalLabel="Total due" vatRegistered={vatRegistered} vatRate={vatRate} />
+      <div style={{ marginTop: 10, paddingTop: 8, borderTop: `1px solid ${COLORS.line}`, display: "flex", justifyContent: "space-between", gap: 16, breakInside: "avoid", pageBreakInside: "avoid" }}>
+        <div style={{ fontSize: 10, lineHeight: 1.35, color: COLORS.textMute }}>
+          <div style={{ fontWeight: 700, color: COLORS.textMain, marginBottom: 2, textTransform: "uppercase", letterSpacing: 0.4 }}>Banking details</div>
           <div>Bank: {B.bank}</div>
           <div>Branch: {B.branch_name} ({B.branch_code})</div>
           <div>Account number: {B.account_number}</div>
         </div>
-        <div style={{ fontSize: 9, color: COLORS.textMute, alignSelf: "flex-end", textAlign: "right", maxWidth: 260 }}>{B.note_enabled ? B.note_text : ""}</div>
+        <div style={{ fontSize: 8, color: COLORS.textMute, alignSelf: "flex-end", textAlign: "right", maxWidth: 260 }}>{B.note_enabled ? B.note_text : ""}</div>
       </div>
     </div>
   );
@@ -1073,7 +1071,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
             <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.2, color: COLORS.ink }}>The Ledger</div>
-            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-23 (23 Dec)</div>
+            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-24 (23 Dec)</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>

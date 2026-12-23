@@ -264,3 +264,7 @@ v22 (23 Dec) – PREFAB ESTIMATOR
 v23 (23 Dec)
 - Terms & Conditions: witness lines are now optional (tick "Add witness lines" in the quote's Terms box; off by default).
 - Terms always fit on at most 3 pages (text shrinks automatically if needed) and always start on a new page after the quotation.
+
+v24 (23 Dec)
+- Invoices now print in the same compact layout as quotations (letterhead, client/document details, small item descriptions, footer).
+- Terms signature block: the extra "Date" line at the bottom was removed (the "Signed at ... on this ... day of ..." line is the date).

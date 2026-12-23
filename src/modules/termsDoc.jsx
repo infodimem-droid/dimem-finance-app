@@ -30,14 +30,9 @@ function SignatureBlock({ witness }) {
         <div style={{ display: "flex", gap: 30, marginTop: 22 }}>
           <div style={{ flex: 1 }}><div style={line} /><div style={lbl}>Witness – full name</div></div>
           <div style={{ flex: 1 }}><div style={line} /><div style={lbl}>Witness – signature</div></div>
-          <div style={{ flex: 1 }}><div style={line} /><div style={lbl}>Date</div></div>
+          <div style={{ flex: 1 }} />
         </div>
-      ) : (
-        <div style={{ display: "flex", gap: 30, marginTop: 22 }}>
-          <div style={{ flex: 1 }}><div style={line} /><div style={lbl}>Date</div></div>
-          <div style={{ flex: 2 }} />
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }
