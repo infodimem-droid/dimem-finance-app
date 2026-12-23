@@ -35,7 +35,7 @@ export function TermsBlock({ b }) {
   const base = { fontSize: FS, lineHeight: LH, color: "#222", textAlign: "justify" };
   if (b.kind === "title") return <div style={{ fontSize: 13, fontWeight: 800, textAlign: "center", margin: "4px 0 8px", padding: "6px 8px", letterSpacing: 0.3, borderTop: "2px solid #111", borderBottom: "2px solid #9A3B22", backgroundColor: "#dadfe3", backgroundImage: "linear-gradient(#e9ecef, #cdd3d8)", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>{b.text}</div>;
   if (b.kind === "heading") return <div style={{ fontSize: 11.5, fontWeight: 800, margin: 0, paddingTop: 7, paddingBottom: 2 }}>{b.num} {b.text}</div>;
-  if (b.kind === "item") return <div style={{ ...base, display: "flex", gap: 6, paddingBottom: 2 }}><span style={{ width: 28, flex: "none" }}>{b.num}</span><span><Rich text={b.text} /></span></div>;
+  if (b.kind === "item") return <div style={{ ...base, display: "flex", gap: 6, paddingBottom: 2 }}><span style={{ width: 28, flex: "none" }}>{b.num}</span><span><Rich text={b.text} />{b.pay && <div style={{ fontSize: 14, fontWeight: 800, color: "#111", margin: "3px 0 2px", padding: "2px 8px", borderLeft: "3px solid #9A3B22", background: "#eef0f2", display: "table", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>{b.pay}</div>}</span></div>;
   if (b.kind === "bullet") return <div style={{ ...base, display: "flex", gap: 6, paddingLeft: 34, paddingBottom: 1 }}><span>•</span><span><Rich text={b.text} /></span></div>;
   if (b.kind === "signature") return <SignatureBlock />;
   return <div style={{ ...base, paddingBottom: 3 }}><Rich text={b.text} /></div>;

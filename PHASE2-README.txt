@@ -245,6 +245,9 @@ PAYROLL PERIOD START DAY (phase 11)
 TERMS AND CONDITIONS (phase 12)
 - Run supabase/phase12.sql. Edit the text on the Branding tab; per quotation choose attach / not and edit the deposit and draws.
 
+--- v21 ---
+* Payment milestones in the Terms print the percentage and amount in bold, larger type.
+
 --- v20 ---
 * New letterhead (banner with stripes, logo, tagline, contact lines) on every printed document. Logo and all texts stay editable on the Branding tab (new fields: "Text under the logo", "Line under the services"). A ready logo image is supplied: dimem_logo.png - upload it on the Branding tab.
 * New "Letters" tab: choose the subject type, pick the recipient (client / supplier / employee / other), edit the text, Save & print or e-mail. Texts in [brackets] are fields to fill. The wording is generic - review it before sending.

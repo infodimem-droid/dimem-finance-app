@@ -801,7 +801,7 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
   const compact = target.type === "quote" || target.type === "letter"; // quotations and letters use the compact layout
   const qt = target.type === "quote" ? target.payload.quote : null;
   const attach = !!qt && B.terms_enabled !== false && (qt.terms?.include ?? true);
-  const termsBlocks = attach ? buildTermsBlocks(B.terms_text || DEFAULT_TERMS_TEXT, { quote_ref: qt.reference, client: qt.client, project: qt.project, date: qt.issueDate }, qt.terms?.plan || DEFAULT_PLAN) : null;
+  const termsBlocks = attach ? buildTermsBlocks(B.terms_text || DEFAULT_TERMS_TEXT, { quote_ref: qt.reference, client: qt.client, project: qt.project, date: qt.issueDate }, qt.terms?.plan || DEFAULT_PLAN, computeItemsTotal(qt.items || []), fmtMoney) : null;
   return (
     <>
     <div data-pdfsection="main" style={{ fontFamily: "'Inter', sans-serif", color: COLORS.textMain, background: "#fff", padding: compact ? "10px 14px" : "36px 40px", maxWidth: 800, margin: "0 auto" }}>
@@ -1067,7 +1067,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
             <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.2, color: COLORS.ink }}>The Ledger</div>
-            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-20 (23 Dec)</div>
+            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-21 (23 Dec)</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>

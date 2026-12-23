@@ -108,7 +108,7 @@ By signing below, the Client agrees to these Standard Terms and Conditions of Sa
 const fillVars = (s, v) => String(s || "").replace(/\{\{(quote_ref|client|project|date)\}\}/g, (_, k) => v[k] ?? "");
 
 // Turns the mark-up text into a flat list of blocks the layout code can measure and paginate.
-export function buildTermsBlocks(text, vars, plan) {
+export function buildTermsBlocks(text, vars, plan, total, fmt) {
   const lines = String(text || "").split(/\r?\n/);
   const blocks = []; let h = 0, s = 0, payFirst = "", payLast = "";
   const pl = (plan || []).filter(p => p && (p.label || p.text));
@@ -121,7 +121,9 @@ export function buildTermsBlocks(text, vars, plan) {
       pl.forEach((p, i) => {
         s++; const num = `${h}.${s}`; if (i === 0) payFirst = num; payLast = num;
         const t = String(p.text || "").replace(/\{pct\}/g, String(p.pct ?? "").toString().replace(".", ",") || "____");
-        blocks.push({ kind: "item", num, text: `**${p.label || "Payment"}** ${t}` });
+        const pn = Number(String(p.pct ?? "").replace(",", ".")) || 0;
+        const pay = `${String(p.pct ?? "").toString().replace(".", ",") || "____"}%` + (total > 0 && fmt ? `  =  ${fmt(total * pn / 100)}` : "");
+        blocks.push({ kind: "item", num, text: `**${p.label || "Payment"}** ${t}`, pay });
       });
     }
     else if (line.startsWith("* ")) { s++; blocks.push({ kind: "item", num: `${h}.${s}`, text: fillVars(line.slice(2), vars) }); }
