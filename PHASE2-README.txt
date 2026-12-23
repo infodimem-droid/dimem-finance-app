@@ -260,3 +260,7 @@ v22 (23 Dec) – PREFAB ESTIMATOR
 - Every quantity, unit and price is editable. "Prefab price list" tab edits the standard prices for future sections.
 - "+ Add from steel price list" in every section pulls steel from the Steel Costing price list.
 - Create quotation -> normal SQ quote in Quotes. Create project -> project linked to the estimate and quote.
+
+v23 (23 Dec)
+- Terms & Conditions: witness lines are now optional (tick "Add witness lines" in the quote's Terms box; off by default).
+- Terms always fit on at most 3 pages (text shrinks automatically if needed) and always start on a new page after the quotation.

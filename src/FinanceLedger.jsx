@@ -806,6 +806,7 @@ function PrintDocument({ target, vatRegistered, vatRate, vatNumber }) {
   const qt = target.type === "quote" ? target.payload.quote : null;
   const attach = !!qt && B.terms_enabled !== false && (qt.terms?.include ?? true);
   const termsBlocks = attach ? buildTermsBlocks(B.terms_text || DEFAULT_TERMS_TEXT, { quote_ref: qt.reference, client: qt.client, project: qt.project, date: qt.issueDate }, qt.terms?.plan || DEFAULT_PLAN, computeItemsTotal(qt.items || []), fmtMoney) : null;
+  if (termsBlocks) termsBlocks.forEach(b => { if (b.kind === "signature") b.witness = !!qt.terms?.witness; });
   return (
     <>
     <div data-pdfsection="main" style={{ fontFamily: "'Inter', sans-serif", color: COLORS.textMain, background: "#fff", padding: compact ? "10px 14px" : "36px 40px", maxWidth: 800, margin: "0 auto" }}>
@@ -1072,7 +1073,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
             <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.2, color: COLORS.ink }}>The Ledger</div>
-            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-22 (23 Dec)</div>
+            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-23 (23 Dec)</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -2159,6 +2160,10 @@ function TermsEditor({ terms, setTerms, total }) {
       {off && <div style={{ fontSize: 11, color: COLORS.textMute, marginTop: 4 }}>Terms &amp; Conditions are switched off for the whole company (Branding tab).</div>}
       {!off && t.include !== false && (
         <div style={{ marginTop: 10 }}>
+          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, marginBottom: 10 }}>
+            <input data-testid="terms-witness" type="checkbox" checked={!!t.witness} onChange={e => set({ witness: e.target.checked })} />
+            Add witness lines to the signature block (optional)
+          </label>
           <Label>Payment milestones (clause "Payment Terms") – add as many draws as the job needs</Label>
           {plan.map((p, i) => (
             <div key={p.id} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
@@ -2192,7 +2197,7 @@ function QuotesTab({ projects, onSend, quotes, addQuote, updateQuote, updateQuot
     setEditingId(q.id);
     setForm({ client: q.client, projectId: q.projectId || null, project: q.project || "", issueDate: q.issueDate, validUntil: q.validUntil, status: q.status, layout: q.layout || "detailed" });
     setItems(q.items && q.items.length > 0 ? q.items : [{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
-    setTerms(q.terms ? { include: q.terms.include !== false, plan: (q.terms.plan || clonePlan()).map(p => ({ ...p, id: p.id || uid() })) } : { include: true, plan: clonePlan() });
+    setTerms(q.terms ? { include: q.terms.include !== false, witness: !!q.terms.witness, plan: (q.terms.plan || clonePlan()).map(p => ({ ...p, id: p.id || uid() })) } : { include: true, plan: clonePlan() });
     const known = clients.find(c => c.name === q.client);
     if (known) {
       setShowNewClient(false);
