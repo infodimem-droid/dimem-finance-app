@@ -9,6 +9,7 @@ import {
 } from "recharts";
 import { supabase } from './supabaseClient';
 import { BankInboxModule } from "./modules/bankinbox.jsx";
+import { ShopImportCard } from "./modules/shopImport.jsx";
 import { AllocPicker, allocComplete, AllocBadge, postTransaction, allocateExisting, bulkAllocate, bulkCategory, OVERHEAD } from "./modules/alloc.jsx";
 import { BankBalanceCard, bankBalanceFor } from "./modules/bankbalance.jsx";
 import SteelModule, { SteelQuoteDoc, SteelBreakdownDoc } from './modules/steel.jsx';
@@ -259,6 +260,8 @@ const [authChecked, setAuthChecked] = useState(false);
         items: i.items,
         layout: i.layout,
         amount: i.amount,
+        source: i.source || "",
+        externalRef: i.external_ref || null,
       })));
     }
   }
@@ -624,7 +627,7 @@ if (!authChecked) return null;
                 ) : tab === "quotes" ? (
           <QuotesTab projects={projects} onSend={openEmail} quotes={quotes} addQuote={addQuote} updateQuote={updateQuote} updateQuoteStatus={updateQuoteStatus} deleteQuote={deleteQuote} convertQuoteToInvoice={convertQuoteToInvoice} copyQuoteToInvoice={copyQuoteToInvoice} onPrint={setPrintTarget} clients={clients} addClient={addClient} />
         ) : tab === "invoices" ? (
-          <InvoicesTab projects={projects} onSend={openEmail} invoices={invoices} addInvoice={addInvoice} updateInvoice={updateInvoice} updateInvoiceStatus={updateInvoiceStatus} updatePaidDate={updatePaidDate} deleteInvoice={deleteInvoice} onPrint={setPrintTarget} clients={clients} addClient={addClient} />
+          <InvoicesTab canImport={["admin", "finance_manager"].includes(normaliseRole(userRole))} onImported={() => { fetchInvoices(); fetchClients(); }} projects={projects} onSend={openEmail} invoices={invoices} addInvoice={addInvoice} updateInvoice={updateInvoice} updateInvoiceStatus={updateInvoiceStatus} updatePaidDate={updatePaidDate} deleteInvoice={deleteInvoice} onPrint={setPrintTarget} clients={clients} addClient={addClient} />
         ) : tab === "statements" ? (
           <StatementsTab onSend={openEmail} invoices={invoices} clients={clients} onPrint={setPrintTarget} />
         ) : tab === "clients" ? (
@@ -1715,7 +1718,7 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
 
 
 // ---------- Invoices Tab ----------
-function InvoicesTab({ projects, onSend, invoices, addInvoice, updateInvoice, updateInvoiceStatus, updatePaidDate, deleteInvoice, onPrint, clients, addClient }) {
+function InvoicesTab({ canImport, onImported, projects, onSend, invoices, addInvoice, updateInvoice, updateInvoiceStatus, updatePaidDate, deleteInvoice, onPrint, clients, addClient }) {
   const [openId, setOpenId] = useState(null);
   const [form, setForm] = useState({ client: "", project: "", issueDate: todayISO(), dueDate: todayISO(), status: "unpaid" });
   const [items, setItems] = useState([{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
@@ -1782,6 +1785,7 @@ function InvoicesTab({ projects, onSend, invoices, addInvoice, updateInvoice, up
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      {canImport && <ShopImportCard invoices={invoices} clients={clients} canEdit={canImport} onDone={onImported} />}
       <Card>
         <SectionTitle>{editingId ? "Edit invoice" : "New invoice"}</SectionTitle>
                 <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>

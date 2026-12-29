@@ -268,3 +268,17 @@ v23 (23 Dec)
 v24 (23 Dec)
 - Invoices now print in the same compact layout as quotations (letterhead, client/document details, small item descriptions, footer).
 - Terms signature block: the extra "Date" line at the bottom was removed (the "Signed at ... on this ... day of ..." line is the date).
+
+v25 (29 Dec) – LICENCE SHOP IMPORT (DiMEM Studio)
+RUN supabase/phase14.sql FIRST (Supabase > SQL Editor > New query > Run). Then install the code as usual
+(npm install, npm run build, git add -A, git commit -m "v25 licence shop import", git push, Ctrl+F5).
+- Invoices tab: new "Licence shop" panel at the top (admin and finance manager).
+- Once: in the shop's admin page (www.dimem.co.za/studio/admin.php) open "Link for The Ledger", copy the
+  address, paste it in the panel and press Save link.
+- Then "Fetch from shop" (or "Import file" with a CSV/JSON exported from admin.php): a preview shows each
+  shop invoice as New / Mark paid / Already in. Press Import.
+- Imported invoices keep the shop's number (DM-INV-0001 …), project "DiMEM Studio licences", no job card.
+  The customer is added to Clients if new. EFT invoices marked paid in the shop become paid here on the
+  next import.
+- Money is NOT added to Transactions by the import: PayFast payouts and EFT payments arrive through the
+  bank feed. Post them with income category "Software licence sales" (added by phase14.sql).
