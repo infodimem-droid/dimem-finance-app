@@ -3,7 +3,7 @@ import { PRESETS } from "../data/prefabLibrary.js";
 export { PRESETS };
 
 const n = v => Number(v) || 0;
-export const PF_UNITS = ["pcs", "m", "m2", "m3", "box", "kg", "set", "lot", "day", "h", "l", "pers"];
+export const PF_UNITS = ["pcs", "m", "m2", "m3", "box", "kg", "t", "set", "lot", "day", "h", "l", "pers"];
 export const PF_UNIT_LABEL = { m2: "m²", m3: "m³", h: "h", l: "L", pers: "pers." };
 export const PF_CURS = { ZAR: { sym: "R", dec: 2 }, USD: { sym: "$", dec: 2 }, EUR: { sym: "€", dec: 2 }, CDF: { sym: "FC", dec: 0 } };
 export const PF_LEVELS = { "": "—", g: "Ground floor", f1: "1st floor", f2: "2nd floor", f3: "3rd floor", f4: "4th floor", adj: "Adjacent house", annex: "Annex", roof: "Roof level" };
@@ -87,11 +87,11 @@ export function calcPrefab(est, vatRate) {
   return { units, sub, mk, g, dc, net, vat, final: net + vat, factor, kg };
 }
 
-export function nextPrefabNumber(list) {
+export function nextPrefabNumber(list, prefix = "PF") {
   const y = new Date().getFullYear();
   let max = 0;
-  list.forEach(e => { const m = String(e.number || "").match(/^PF(\d{4})-(\d+)/); if (m && +m[1] === y) max = Math.max(max, +m[2]); });
-  return `PF${y}-${String(max + 1).padStart(3, "0")}`;
+  list.forEach(e => { const m = String(e.number || "").match(new RegExp("^" + prefix + "(\\d{4})-(\\d+)")); if (m && +m[1] === y) max = Math.max(max, +m[2]); });
+  return `${prefix}${y}-${String(max + 1).padStart(3, "0")}`;
 }
 
 export function fmtCur(v, cur) {

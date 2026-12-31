@@ -4,11 +4,18 @@ import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatB
 import { EST_STATUSES } from "./steelCalc.js";
 import { searchMaterials } from "./steelCalc.js";
 import { LIB } from "../data/prefabLibrary.js";
+import BoqImportButton from "./boqImport.jsx";
 import {
   PRESETS, PF_UNITS, PF_CURS, PF_LEVELS, DEFAULT_RATES, pfUnitLabel, emptyData, makeUnit, libToSection, blankSection, blankLine, steelToLine,
   calcPrefab, lineTotal, secTotal, convert, nextPrefabNumber, fmtCur, pid,
 } from "./prefabCalc.js";
 
+export const TRADES = {
+  prefab: { prefix: "PF", sid: 1, label: "Prefab", bill: false },
+  construction: { prefix: "CN", sid: 2, label: "Construction (brickwork)", bill: true },
+  electrical: { prefix: "EL", sid: 3, label: "Electrical", bill: true },
+  mechanical: { prefix: "ME", sid: 4, label: "Mechanical", bill: true },
+};
 const numStyle = { ...inputStyle, width: 90, textAlign: "right", padding: "5px 6px" };
 const txtStyle = { ...inputStyle, minWidth: 220, padding: "5px 6px" };
 const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
@@ -20,19 +27,20 @@ function fromDb(r) {
   const d = { ...emptyData(), ...(r.data || {}) };
   d.rates = { ...DEFAULT_RATES, ...(d.rates || {}) };
   d.units = Array.isArray(d.units) ? d.units : [];
-  return { id: r.id, number: r.number || "", name: r.name || "", client: r.client_name || "", caddr: r.client_address || "", clientId: r.client_id || null, date: r.est_date, rev: r.rev || 0, status: r.status || "Draft", scope: r.scope || "", d, projectId: r.project_id, quoteRef: r.quote_ref };
+  return { id: r.id, trade: r.trade || "prefab", number: r.number || "", name: r.name || "", client: r.client_name || "", caddr: r.client_address || "", clientId: r.client_id || null, date: r.est_date, rev: r.rev || 0, status: r.status || "Draft", scope: r.scope || "", d, projectId: r.project_id, quoteRef: r.quote_ref };
 }
 function toDb(e) {
-  return { number: e.number, name: e.name, client_name: e.client, client_address: e.caddr, client_id: e.clientId || null, est_date: e.date || todayISO(), rev: Number(e.rev) || 0, status: e.status, scope: e.scope, data: e.d, project_id: e.projectId || null, quote_ref: e.quoteRef || null, updated_at: new Date().toISOString() };
+  return { trade: e.trade || "prefab", number: e.number, name: e.name, client_name: e.client, client_address: e.caddr, client_id: e.clientId || null, est_date: e.date || todayISO(), rev: Number(e.rev) || 0, status: e.status, scope: e.scope, data: e.d, project_id: e.projectId || null, quote_ref: e.quoteRef || null, updated_at: new Date().toISOString() };
 }
 function F({ label, children, style }) { return <div style={{ minWidth: 150, flex: "1 1 150px", ...style }}><Label>{label}</Label>{children}</div>; }
 const tabBtn = (on, disabled) => ({ border: `1px solid ${on ? COLORS.brass : COLORS.line}`, background: on ? COLORS.brass : "transparent", color: on ? COLORS.onAccent : disabled ? COLORS.textMute : COLORS.ink, borderRadius: 18, padding: "6px 16px", fontSize: 13, fontWeight: 600, cursor: disabled ? "default" : "pointer" });
 
-export default function PrefabModule({ vatRegistered, vatRate, onPrint, onCreateQuote, projects, clients = [], reloadProjects, canEdit = true }) {
+export default function PrefabModule({ trade = "prefab", vatRegistered, vatRate, onPrint, onCreateQuote, projects, clients = [], reloadProjects, canEdit = true }) {
   const [estimates, setEstimates] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [settings, setSettings] = useState(null);
-  const [library, setLibrary] = useState(defaultLibrary());
+  const TR = TRADES[trade] || TRADES.prefab;
+  const [library, setLibrary] = useState(trade === "prefab" ? defaultLibrary() : []);
   const [curId, setCurId] = useState(null);
   const [view, setView] = useState("list");
   const [saveState, setSaveState] = useState("saved");
@@ -43,10 +51,10 @@ export default function PrefabModule({ vatRegistered, vatRate, onPrint, onCreate
   const cur = estimates.find(e => e.id === curId) || null;
 
   async function loadAll() {
-    const er = await supabase.from("prefab_estimates").select("*").order("created_at", { ascending: false });
-    if (er.error) setMsg("Could not load prefab estimates: " + er.error.message + " — has the Phase 13 SQL been run?");
+    const er = await supabase.from("prefab_estimates").select("*").eq("trade", trade).order("created_at", { ascending: false });
+    if (er.error) setMsg("Could not load prefab estimates: " + er.error.message + " — have the Phase 13 and 14 SQL files been run?");
     else setEstimates(er.data.map(fromDb));
-    const sr = await supabase.from("prefab_settings").select("*").limit(1).maybeSingle();
+    const sr = await supabase.from("prefab_settings").select("*").eq("id", TR.sid).maybeSingle();
     if (sr.data) { setSettings(sr.data); if (Array.isArray(sr.data.library) && sr.data.library.length) setLibrary(sr.data.library); }
     let all = [], from = 0;
     for (;;) {
@@ -81,9 +89,9 @@ export default function PrefabModule({ vatRegistered, vatRate, onPrint, onCreate
 
   async function createEstimate() {
     const d = emptyData();
-    const row = { number: nextPrefabNumber(estimates), name: "New prefab project", est_date: todayISO(), data: d };
+    const row = { number: nextPrefabNumber(estimates, TR.prefix), name: `New ${TR.label.toLowerCase()} estimate`, est_date: todayISO(), data: d, trade };
     const { data, error } = await supabase.from("prefab_estimates").insert(row).select().single();
-    if (error) { setMsg("Could not create estimate: " + error.message + " — has the Phase 13 SQL been run?"); return; }
+    if (error) { setMsg("Could not create estimate: " + error.message + " — have the Phase 13 and 14 SQL files been run?"); return; }
     setEstimates(l => [fromDb(data), ...l]); setCurId(data.id); setView("edit");
   }
   async function newRevision(e) {
@@ -132,7 +140,7 @@ export default function PrefabModule({ vatRegistered, vatRate, onPrint, onCreate
     const C = calcPrefab(est.d, 0);
     const row = { code: "P-" + String(est.number || "").replace(/^PF/, "PF"), name: est.name, client_name: est.client || "", client_id: est.clientId || null, status: "Planned", start_date: todayISO(), end_date: null, budget: r2(C.net), notes: est.scope || "", prefab_estimate_id: est.id, estimate_number: est.number };
     const { data, error } = await supabase.from("projects").insert(row).select().single();
-    if (error) { setMsg("Could not create the project: " + error.message + " — has the Phase 13 SQL been run?"); return; }
+    if (error) { setMsg("Could not create the project: " + error.message + " — have the Phase 13 and 14 SQL files been run?"); return; }
     await supabase.from("prefab_estimates").update({ project_id: data.id }).eq("id", est.id);
     if (est.quoteRef) await supabase.from("quotes").update({ project_id: data.id }).eq("reference", est.quoteRef);
     setEstimates(l => l.map(x => (x.id === est.id ? { ...x, projectId: data.id } : x)));
@@ -141,12 +149,12 @@ export default function PrefabModule({ vatRegistered, vatRate, onPrint, onCreate
   }
   async function saveLibrary(lib) {
     setLibrary(lib);
-    const { error } = await supabase.from("prefab_settings").upsert({ id: 1, library: lib, valid_days: settings?.valid_days || 30, updated_at: new Date().toISOString() });
+    const { error } = await supabase.from("prefab_settings").upsert({ id: TR.sid, library: lib, valid_days: settings?.valid_days || 30, updated_at: new Date().toISOString() });
     setMsg(error ? "Save failed: " + error.message : "Price list saved. New sections you add will use these prices.");
   }
 
-  if (loading) return <Card>Loading prefab estimator…</Card>;
-  const tabs = [["list", "Estimates"], ["edit", "Costing"], ["breakdown", "Breakdown"], ["prices", "Prefab price list"]];
+  if (loading) return <Card>Loading estimator…</Card>;
+  const tabs = [["list", "Estimates"], ["edit", "Costing"], ["breakdown", "Breakdown"], ["prices", "Price list"]];
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -154,10 +162,10 @@ export default function PrefabModule({ vatRegistered, vatRate, onPrint, onCreate
         {cur && view !== "list" && view !== "prices" && <span style={{ fontSize: 12, color: saveState === "error" ? COLORS.rust : COLORS.textMute, marginLeft: 8 }}>{cur.number} · {saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved!" : "Saved"}</span>}
       </div>
       {msg && <Card><div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13 }}><span>{msg}</span><a href="#x" onClick={e => { e.preventDefault(); setMsg(null); }} style={{ color: COLORS.brass }}>Close</a></div></Card>}
-      {view === "list" && <PfList estimates={estimates} effVat={effVat} onNew={createEstimate} onOpen={e => { setCurId(e.id); setView("edit"); }} onRev={newRevision} onDelete={deleteEstimate} onStatus={setStatusDirect} onQuote={makeQuote} onProject={makeProject} projects={projects} canEdit={canEdit} />}
-      {view === "edit" && cur && <PfEditor est={cur} edit={edit} effVat={effVat} library={library} materials={materials} clients={clients} projects={projects} canEdit={canEdit} onQuote={() => makeQuote(cur)} onProject={() => makeProject(cur)} onPrint={() => onPrint({ type: "prefabBreakdown", payload: { est: cur, vatRate: effVat } })} />}
+      {view === "list" && <PfList TR={TR} estimates={estimates} effVat={effVat} onNew={createEstimate} onOpen={e => { setCurId(e.id); setView("edit"); }} onRev={newRevision} onDelete={deleteEstimate} onStatus={setStatusDirect} onQuote={makeQuote} onProject={makeProject} projects={projects} canEdit={canEdit} />}
+      {view === "edit" && cur && <PfEditor TR={TR} est={cur} edit={edit} effVat={effVat} library={library} materials={materials} clients={clients} projects={projects} canEdit={canEdit} onQuote={() => makeQuote(cur)} onProject={() => makeProject(cur)} onPrint={() => onPrint({ type: "prefabBreakdown", payload: { est: cur, vatRate: effVat } })} />}
       {view === "breakdown" && cur && <Card><SectionTitle sub="Internal – shows every price. Do not send to the customer.">Estimate breakdown</SectionTitle><div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}><Button onClick={() => onPrint({ type: "prefabBreakdown", payload: { est: cur, vatRate: effVat } })}>Print / Save as PDF</Button><Button variant="secondary" onClick={() => exportCsv(cur)}>Export CSV (Excel)</Button></div><PrefabBreakdownDoc est={cur} vatRate={effVat} /></Card>}
-      {view === "prices" && <PfLibraryEditor library={library} onSave={saveLibrary} canEdit={canEdit} />}
+      {view === "prices" && <PfLibraryEditor TR={TR} library={library} onSave={saveLibrary} canEdit={canEdit} />}
     </div>
   );
 }
@@ -165,22 +173,22 @@ export default function PrefabModule({ vatRegistered, vatRate, onPrint, onCreate
 function exportCsv(est) {
   const rows = [["Unit", "Section", "Item", "Qty", "Unit", "Price", "Currency", "Total"]];
   est.d.units.forEach(u => u.secs.forEach(s => s.items.forEach(i => rows.push([u.name, s.name, i.desc, i.q, i.u, i.p, s.cur, lineTotal(i).toFixed(2)]))));
-  downloadCSV(`${est.number} prefab estimate.csv`, rows);
+  downloadCSV(`${est.number} estimate.csv`, rows);
 }
 
-function PfList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, onQuote, onProject, projects, canEdit }) {
+function PfList({ TR, estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, onQuote, onProject, projects, canEdit }) {
   const [flt, setFlt] = useState(EMPTY_FILTER);
   const rows = applyFilter(estimates, flt, "date", "client", ["client", "name", "number", "quoteRef"]).map(e => ({ e, t: calcPrefab(e.d, effVat) }));
   const sum = st => rows.filter(r => st.includes(r.e.status)).reduce((s, r) => s + r.t.final, 0);
   return (
     <>
       <Card><div style={{ display: "flex", flexWrap: "wrap", gap: 24 }}>
-        <StatBlock label="Prefab estimates" value={String(estimates.length)} />
+        <StatBlock label={`${TR.label} estimates`} value={String(estimates.length)} />
         <StatBlock label="Approved / completed" value={fmtMoney(sum(["Approved", "Completed"]))} color={COLORS.green} />
         <StatBlock label="Pending (draft + sent)" value={fmtMoney(sum(["Draft", "Sent"]))} color={COLORS.brass} />
       </div></Card>
       <Card>
-        <SectionTitle sub="Prefab estimates are private worksheets. Use “Create quotation” to produce the real quotation in the Quotes tab." right={canEdit && <Button onClick={onNew}>+ New prefab estimate</Button>}>Prefab estimates</SectionTitle>
+        <SectionTitle sub="Estimates are private worksheets. Use “Create quotation” to produce the real quotation in the Quotes tab." right={canEdit && <Button onClick={onNew}>+ New {TR.label.toLowerCase()} estimate</Button>}>{TR.label} estimates</SectionTitle>
         <FilterBar f={flt} setF={setFlt} names={estimates.map(e => e.client)} total={estimates.length} shown={rows.length} textPlaceholder="Search client, project or number…" />
         <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr><Th>No.</Th><Th>Project</Th><Th>Client</Th><Th right>Rev</Th><Th>Status</Th><Th right>Total</Th><Th>Quotation</Th><Th>Project</Th><Th></Th></tr></thead>
@@ -201,7 +209,7 @@ function PfList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, o
                 </Td>
               </tr>
             ))}
-            {!rows.length && <tr><Td><span style={{ color: COLORS.textMute }}>No prefab estimates yet. Click “New prefab estimate”.</span></Td></tr>}
+            {!rows.length && <tr><Td><span style={{ color: COLORS.textMute }}>No estimates yet. Click “New estimate”.</span></Td></tr>}
           </tbody>
         </table></div>
       </Card>
@@ -209,10 +217,11 @@ function PfList({ estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, o
   );
 }
 
-function PfEditor({ est, edit, effVat, library, materials, clients, projects, canEdit, onQuote, onProject, onPrint }) {
+function PfEditor({ TR, est, edit, effVat, library, materials, clients, projects, canEdit, onQuote, onProject, onPrint }) {
   const d = est.d;
   const C = useMemo(() => calcPrefab(d, effVat), [d, effVat]);
   const [preset, setPreset] = useState("classroom");
+  const importBoq = (secs, fname) => edit(e => { e.d.units.push({ id: pid(), name: (fname || "Imported BOQ").replace(/\.\w+$/, ""), level: "", qty: 1, secs: secs.map(sc => ({ id: pid(), key: "", name: sc.name, cur: "ZAR", open: false, items: sc.items.map(i => ({ id: pid(), q: i.qty, u: i.unit, desc: i.desc, p: i.rate, on: true, o: false, n: false })) })) }); });
   const [sizeIdx, setSizeIdx] = useState(0);
   const pr = PRESETS.find(p => p.id === preset);
   const setEst = (f, v) => edit(e => { e[f] = v; });
@@ -255,16 +264,25 @@ function PfEditor({ est, edit, effVat, library, materials, clients, projects, ca
         </Card>
 
         <Card>
-          <SectionTitle sub="Each unit is a building (classroom, house, toilet block…). Pick a type, then edit every quantity and price.">Add a unit</SectionTitle>
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
-            <F label="Unit type"><select style={inputStyle} value={preset} onChange={e => { setPreset(e.target.value); setSizeIdx(0); }}>{PRESETS.map(p => <option key={p.id} value={p.id}>{d.lang === "fr" ? p.fr : p.en}</option>)}</select></F>
-            {pr.sizes && <F label="Size" style={{ flex: "0 0 140px" }}><select style={inputStyle} value={sizeIdx} onChange={e => setSizeIdx(+e.target.value)}>{pr.sizes.map((s, i) => <option key={i} value={i}>{s[0]}</option>)}</select></F>}
-            {canEdit && <Button onClick={addUnit}>+ Add unit</Button>}
-          </div>
+          {TR.bill ? (<>
+            <SectionTitle sub="Build the estimate bill by bill (e.g. Bill 1 – Preliminaries, Bill 2 – Brickwork), type your own lines, or import the tender list / BOQ you received.">Add bills of quantities</SectionTitle>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+              {canEdit && <Button onClick={() => edit(e => { e.d.units.push({ id: pid(), name: "Bill " + (e.d.units.length + 1), level: "", qty: 1, secs: [blankSection("Section 1", "ZAR")] }); })}>+ Add blank bill</Button>}
+              {canEdit && <BoqImportButton onImport={importBoq} />}
+            </div>
+          </>) : (<>
+            <SectionTitle sub="Each unit is a building (classroom, house, toilet block…). Pick a type, then edit every quantity and price. You can also import a tender list / BOQ.">Add a unit</SectionTitle>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+              <F label="Unit type"><select style={inputStyle} value={preset} onChange={e => { setPreset(e.target.value); setSizeIdx(0); }}>{PRESETS.map(p => <option key={p.id} value={p.id}>{d.lang === "fr" ? p.fr : p.en}</option>)}</select></F>
+              {pr.sizes && <F label="Size" style={{ flex: "0 0 140px" }}><select style={inputStyle} value={sizeIdx} onChange={e => setSizeIdx(+e.target.value)}>{pr.sizes.map((s, i) => <option key={i} value={i}>{s[0]}</option>)}</select></F>}
+              {canEdit && <Button onClick={addUnit}>+ Add unit</Button>}
+              {canEdit && <BoqImportButton onImport={importBoq} />}
+            </div>
+          </>)}
         </Card>
 
-        {d.units.map((u, ui) => <PfUnit key={u.id} u={u} ui={ui} uc={C.units[ui]} d={d} edit={edit} library={library} materials={materials} canEdit={canEdit} />)}
-        {!d.units.length && <Card><span style={{ color: COLORS.textMute }}>No units yet – choose a unit type above and click “Add unit”.</span></Card>}
+        {d.units.map((u, ui) => <PfUnit TR={TR} key={u.id} u={u} ui={ui} uc={C.units[ui]} d={d} edit={edit} library={library} materials={materials} canEdit={canEdit} />)}
+        {!d.units.length && <Card><span style={{ color: COLORS.textMute }}>Nothing added yet – use the buttons above.</span></Card>}
       </div>
 
       <div className="pf-sum"><Card>
@@ -290,28 +308,28 @@ function PfEditor({ est, edit, effVat, library, materials, clients, projects, ca
   );
 }
 
-function PfUnit({ u, ui, uc, d, edit, library, materials, canEdit }) {
+function PfUnit({ TR, u, ui, uc, d, edit, library, materials, canEdit }) {
   const [libKey, setLibKey] = useState("");
   const setU = fn => edit(e => fn(e.d.units[ui]));
   return (
     <Card>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
-        <F label={`Unit ${ui + 1} name`}><input style={inputStyle} disabled={!canEdit} value={u.name} onChange={e => setU(x => { x.name = e.target.value; })} /></F>
+        <F label={`${TR.bill ? "Bill" : "Unit"} ${ui + 1} name`}><input style={inputStyle} disabled={!canEdit} value={u.name} onChange={e => setU(x => { x.name = e.target.value; })} /></F>
         <F label="Level" style={{ flex: "0 0 150px" }}><select style={inputStyle} disabled={!canEdit} value={u.level || ""} onChange={e => setU(x => { x.level = e.target.value; })}>{Object.entries(PF_LEVELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></F>
         <F label="Identical units" style={{ flex: "0 0 110px", minWidth: 90 }}><input type="number" min="1" style={inputStyle} disabled={!canEdit} value={u.qty} onChange={e => setU(x => { x.qty = e.target.value === "" ? "" : parseInt(e.target.value, 10); })} /></F>
         <div style={{ paddingBottom: 8, fontWeight: 700 }} className="ledger-mono">{fmtMoney(uc.one)} each{Number(u.qty) > 1 && <> · {fmtMoney(uc.all)} total</>}</div>
         {canEdit && <Button variant="secondary" onClick={() => edit(e => { const c = JSON.parse(JSON.stringify(e.d.units[ui])); c.id = pid(); c.name += " (copy)"; c.secs.forEach(s => { s.id = pid(); s.items.forEach(i => { i.id = pid(); }); }); e.d.units.splice(ui + 1, 0, c); })}>Duplicate</Button>}
-        {canEdit && <Button variant="danger" onClick={() => { if (window.confirm(`Delete unit "${u.name}"?`)) edit(e => { e.d.units.splice(ui, 1); }); }}>Delete unit</Button>}
+        {canEdit && <Button variant="danger" onClick={() => { if (window.confirm(`Delete "${u.name}"?`)) edit(e => { e.d.units.splice(ui, 1); }); }}>Delete</Button>}
       </div>
       <div style={{ height: 12 }} />
       {u.secs.map((s, si) => <PfSection key={s.id} s={s} si={si} ui={ui} zar={uc.secs[si].zar} edit={edit} materials={materials} rates={d.rates} canEdit={canEdit} />)}
       {canEdit && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
-          <select style={{ ...inputStyle, width: 280 }} value={libKey} onChange={e => setLibKey(e.target.value)}>
+          {library.length > 0 && <><select style={{ ...inputStyle, width: 280 }} value={libKey} onChange={e => setLibKey(e.target.value)}>
             <option value="">Add a section from the price list…</option>
             {library.map(l => <option key={l.key} value={l.key}>{d.lang === "fr" ? l.name_fr : l.name_en}</option>)}
           </select>
-          <Button variant="secondary" disabled={!libKey} onClick={() => { const l = library.find(x => x.key === libKey); if (l) edit(e => { e.d.units[ui].secs.push(libToSection(l, e.d.lang, 1, "ZAR")); }); setLibKey(""); }}>+ Add section</Button>
+          <Button variant="secondary" disabled={!libKey} onClick={() => { const l = library.find(x => x.key === libKey); if (l) edit(e => { e.d.units[ui].secs.push(libToSection(l, e.d.lang, 1, "ZAR")); }); setLibKey(""); }}>+ Add section</Button></>}
           <Button variant="secondary" onClick={() => edit(e => { e.d.units[ui].secs.push(blankSection("New section", "ZAR")); })}>+ Blank section</Button>
         </div>
       )}
@@ -393,14 +411,19 @@ function PfSection({ s, si, ui, zar, edit, materials, rates, canEdit }) {
 }
 
 // ---------- editable default price list ----------
-function PfLibraryEditor({ library, onSave, canEdit }) {
+function PfLibraryEditor({ TR, library, onSave, canEdit }) {
   const [lib, setLib] = useState(() => JSON.parse(JSON.stringify(library)));
   const [k, setK] = useState(library[0]?.key || "");
   const [changed, setChanged] = useState(false);
   const idx = Math.max(0, lib.findIndex(l => l.key === k));
   const sec = lib[idx];
   const upd = fn => { setLib(l => { const c = JSON.parse(JSON.stringify(l)); fn(c[idx]); return c; }); setChanged(true); };
-  if (!sec) return <Card>No sections.</Card>;
+  if (!sec) return (
+    <Card>
+      <SectionTitle sub="Your own price list for this trade. Create sections and items here; they can then be added to any estimate. Tender lists you import are priced directly in the estimate.">Price list</SectionTitle>
+      {canEdit && <Button onClick={() => { const name = window.prompt("Name of the new section:"); if (!name) return; const key = "c" + pid(); setLib([{ key, name_en: name, name_fr: name, items: [] }]); setK(key); setChanged(true); }}>+ New section</Button>}
+    </Card>
+  );
   const setIt = (i, f, v) => upd(s => { s.items[i][f] = v; });
   return (
     <Card>
@@ -411,7 +434,7 @@ function PfLibraryEditor({ library, onSave, canEdit }) {
         <F label="French name"><input style={inputStyle} disabled={!canEdit} value={sec.name_fr} onChange={e => upd(s => { s.name_fr = e.target.value; })} /></F>
         {canEdit && <Button disabled={!changed} onClick={() => { onSave(lib); setChanged(false); }}>Save price list</Button>}
         {canEdit && <Button variant="secondary" onClick={() => { const name = window.prompt("Name of the new section:"); if (!name) return; const key = "c" + pid(); setLib(l => [...l, { key, name_en: name, name_fr: name, items: [] }]); setK(key); setChanged(true); }}>+ New section</Button>}
-        {canEdit && <Button variant="secondary" onClick={() => { if (window.confirm("Reset the whole price list to the original DiMEM/Integral Tech prices? Your changes will be lost.")) { setLib(defaultLibrary()); setChanged(true); } }}>Reset to original</Button>}
+        {canEdit && TR.prefix === "PF" && <Button variant="secondary" onClick={() => { if (window.confirm("Reset the whole price list to the original DiMEM/Integral Tech prices? Your changes will be lost.")) { setLib(defaultLibrary()); setChanged(true); } }}>Reset to original</Button>}
       </div>
       <div style={{ height: 10 }} />
       <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -443,7 +466,7 @@ export function PrefabBreakdownDoc({ est, vatRate }) {
   const r = { textAlign: "right" };
   return (
     <div>
-      <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700 }}>Prefab estimate – {est.name}</div>
+      <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700 }}>{(TRADES[est.trade] || TRADES.prefab).label} estimate – {est.name}</div>
       <div style={{ fontSize: 11, color: COLORS.textMute, marginBottom: 12 }}>{est.number} Rev {est.rev} · {est.client} · {est.date} · {est.status}</div>
       {d.units.map((u, ui) => (
         <div key={u.id} style={{ marginBottom: 16 }}>

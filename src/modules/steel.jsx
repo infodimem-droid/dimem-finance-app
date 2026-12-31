@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import BoqImportButton from "./boqImport.jsx";
 import { supabase } from "../supabaseClient";
 import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatBlock, Button, Label, Badge, Th, Td, inputStyle, fmtMoney, fmtQty, todayISO, downloadCSV, sentenceCase } from "../ui.jsx";
 import { OLD_ESTIMATES } from "./oldEstimates.js";
@@ -335,7 +336,8 @@ function Costing({ est, sec, secIdx, setSecIdx, edit, editSec, effVat, materials
           <SectionTitle sub={`Everything below belongs to the selected section: ${sec.name}`}>Project sections</SectionTitle>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             {est.secs.map((s, i) => <button key={s.id || i} onClick={() => setSecIdx(i)} className="ledger-btn" style={{ border: `1px solid ${i === secIdx ? COLORS.brass : COLORS.line}`, background: i === secIdx ? COLORS.brass : "transparent", color: i === secIdx ? COLORS.onAccent : COLORS.ink, borderRadius: 18, padding: "5px 14px", fontSize: 13, cursor: "pointer" }}>{s.name}</button>)}
-            {canEdit && <Button variant="secondary" onClick={() => { edit(e => e.secs.push(makeSection("Section " + (e.secs.length + 1), settings?.markup ?? 15))); setSecIdx(est.secs.length); }}>+ Add section</Button>}
+            {canEdit && <Button variant="secondary" onClick={() => { edit(e => e.secs.push(makeSection("Section " + (e.secs.length + 1), settings?.markup ?? 15))); setSecIdx(est.secs.length); }}>+ Add section</Button> }
+            {canEdit && <BoqImportButton label="Import tender list / BOQ" onImport={(secs) => { const SU = { pcs: "Each", m: "Meter", m2: "m²", m3: "Each", kg: "Kg", t: "Ton", set: "Set", lot: "Lump sum", day: "Each", h: "Each", l: "Each", box: "Each", pers: "Each" }; edit(e => { secs.forEach(sc => { const ns = makeSection(sc.name, settings?.markup ?? 15); ns.cust = sc.items.map(it => ({ desc: it.desc, unit: SU[it.unit] || "Each", qty: it.qty, len: 0, kg: 0, uc: it.rate, galv: false, gr: null })); e.secs.push(ns); }); }); setSecIdx(est.secs.length); }} />}
           </div>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12, alignItems: "flex-end" }}>
             <F label="Rename this section"><input style={inputStyle} disabled={!canEdit} value={sec.name} onChange={e => editSec(s => { s.name = e.target.value; })} /></F>

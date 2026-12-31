@@ -1,14 +1,14 @@
 // Role -> which tabs a user can see. The database (RLS in supabase/phase1.sql) enforces the same rules on the server,
 // so hiding a tab here is for convenience; the real protection is in Supabase.
-export const ALL_TABS = ["dashboard", "transactions", "quotes", "invoices", "statements", "clients", "reports", "projects", "steel", "prefab", "contractors", "stock", "assets", "jobs", "jobcosting", "purchasing", "letters", "documents", "email", "bank", "hr", "branding", "users", "mywork"];
+export const ALL_TABS = ["dashboard", "transactions", "quotes", "invoices", "statements", "clients", "reports", "projects", "costing", "steel", "prefab", "contractors", "stock", "assets", "jobs", "jobcosting", "purchasing", "letters", "documents", "email", "bank", "hr", "branding", "users", "mywork"];
 
-const FINANCE = ["dashboard", "transactions", "quotes", "invoices", "statements", "clients", "reports", "projects", "contractors", "stock", "assets", "jobs", "jobcosting", "purchasing", "letters", "documents", "email", "bank", "hr"];
+const FINANCE = ["dashboard", "transactions", "quotes", "invoices", "statements", "clients", "reports", "projects", "costing", "contractors", "stock", "assets", "jobs", "jobcosting", "purchasing", "letters", "documents", "email", "bank", "hr"];
 
 const ROLE_TABS = {
   admin: ALL_TABS.filter(t => t !== "mywork"),
   finance_manager: FINANCE,
-  project_manager: ["quotes", "clients", "projects", "steel", "prefab", "contractors", "stock", "assets", "jobs", "jobcosting", "purchasing", "letters", "documents", "email"],
-  estimator: ["quotes", "clients", "projects", "steel", "prefab", "jobs", "documents", "email"],
+  project_manager: ["quotes", "clients", "projects", "costing", "steel", "prefab", "contractors", "stock", "assets", "jobs", "jobcosting", "purchasing", "letters", "documents", "email"],
+  estimator: ["quotes", "clients", "projects", "costing", "steel", "prefab", "jobs", "documents", "email"],
 
   workshop_supervisor: ["projects", "jobs", "stock", "assets", "documents", "email"],
   store_controller: ["projects", "stock", "assets", "jobs"],

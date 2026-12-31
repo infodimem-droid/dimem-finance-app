@@ -9,11 +9,11 @@ import {
 } from "recharts";
 import { supabase } from './supabaseClient';
 import { BankInboxModule } from "./modules/bankinbox.jsx";
-import { ShopImportCard } from "./modules/shopImport.jsx";
 import { AllocPicker, allocComplete, AllocBadge, postTransaction, allocateExisting, bulkAllocate, bulkCategory, OVERHEAD } from "./modules/alloc.jsx";
 import { BankBalanceCard, bankBalanceFor } from "./modules/bankbalance.jsx";
 import SteelModule, { SteelQuoteDoc, SteelBreakdownDoc } from './modules/steel.jsx';
 import PrefabModule, { PrefabBreakdownDoc } from './modules/prefab.jsx';
+import CostingHub from './modules/costing.jsx';
 import ContractorsModule from './modules/contractors.jsx';
 import StockModule, { StockListDoc } from './modules/stock.jsx';
 import AssetsModule from './modules/assets.jsx';
@@ -260,8 +260,6 @@ const [authChecked, setAuthChecked] = useState(false);
         items: i.items,
         layout: i.layout,
         amount: i.amount,
-        source: i.source || "",
-        externalRef: i.external_ref || null,
       })));
     }
   }
@@ -543,13 +541,11 @@ const [authChecked, setAuthChecked] = useState(false);
     { id: "clients", label: "Clients" },
     { id: "reports", label: "Reports" },
     { id: "projects", label: "Projects" },
-    { id: "steel", label: "Steel Costing" },
-    { id: "prefab", label: "Prefab" },
+    { id: "costing", label: "Project Costing" },
     { id: "contractors", label: "Contractors" },
     { id: "stock", label: "Stock" },
     { id: "assets", label: "Assets" },
     { id: "jobs", label: "Job Cards" },
-    { id: "jobcosting", label: "Job Costing" },
     { id: "purchasing", label: "Purchasing" },
     { id: "letters", label: "Letters" },
     { id: "documents", label: "Documents" },
@@ -561,6 +557,8 @@ const [authChecked, setAuthChecked] = useState(false);
     { id: "users", label: "Users" },
   ];
   const allowedTabs = tabsForRole(userRole);
+  const [costSub, setCostSub] = useState("steel");
+  const goTab = id => { if (id === "jobcosting") { setCostSub("actuals"); setTab("costing"); } else setTab(id); };
   const visibleTabs = tabs.filter(t => allowedTabs.includes(t.id));
 
 if (!authChecked) return null;
@@ -610,7 +608,7 @@ if (!authChecked) return null;
         {!loaded ? null : !visibleTabs.some(t => t.id === tab) ? (
           <Card>You do not have access to this section.</Card>
         ) : tab === "dashboard" ? (
-          <Dashboard openingBalance={openingBalance} openingDate={openingDate} projects={projects} quotes={quotes} allowedTabs={allowedTabs} setTab={setTab} canSee={id => allowedTabs.includes(id)} transactions={transactions} invoices={invoices} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} onUpdateSettings={updateCompanySettings} />
+          <Dashboard openingBalance={openingBalance} openingDate={openingDate} projects={projects} quotes={quotes} allowedTabs={allowedTabs} setTab={goTab} canSee={id => allowedTabs.includes(id)} transactions={transactions} invoices={invoices} vatRegistered={vatRegistered} vatRate={vatRate} vatNumber={vatNumber} onUpdateSettings={updateCompanySettings} />
         ) : tab === "transactions" ? (
           <TransactionsTab openingBalance={openingBalance} openingDate={openingDate} onUpdateSettings={updateCompanySettings} bulkSetCategory={bulkSetCategory} bulkSetAllocation={bulkSetAllocation} catsIncome={catsIncome} catsExpense={catsExpense} projects={projects} quotes={quotes} invoices={invoices} allocateTransaction={allocateTransaction}
             transactions={transactions}
@@ -627,17 +625,21 @@ if (!authChecked) return null;
                 ) : tab === "quotes" ? (
           <QuotesTab projects={projects} onSend={openEmail} quotes={quotes} addQuote={addQuote} updateQuote={updateQuote} updateQuoteStatus={updateQuoteStatus} deleteQuote={deleteQuote} convertQuoteToInvoice={convertQuoteToInvoice} copyQuoteToInvoice={copyQuoteToInvoice} onPrint={setPrintTarget} clients={clients} addClient={addClient} />
         ) : tab === "invoices" ? (
-          <InvoicesTab canImport={["admin", "finance_manager"].includes(normaliseRole(userRole))} onImported={() => { fetchInvoices(); fetchClients(); }} projects={projects} onSend={openEmail} invoices={invoices} addInvoice={addInvoice} updateInvoice={updateInvoice} updateInvoiceStatus={updateInvoiceStatus} updatePaidDate={updatePaidDate} deleteInvoice={deleteInvoice} onPrint={setPrintTarget} clients={clients} addClient={addClient} />
+          <InvoicesTab projects={projects} onSend={openEmail} invoices={invoices} addInvoice={addInvoice} updateInvoice={updateInvoice} updateInvoiceStatus={updateInvoiceStatus} updatePaidDate={updatePaidDate} deleteInvoice={deleteInvoice} onPrint={setPrintTarget} clients={clients} addClient={addClient} />
         ) : tab === "statements" ? (
           <StatementsTab onSend={openEmail} invoices={invoices} clients={clients} onPrint={setPrintTarget} />
         ) : tab === "clients" ? (
           <ClientsTab clients={clients} addClient={addClient} updateClient={updateClient} deleteClient={deleteClient} />
         ) : tab === "projects" ? (
           <ProjectsModule projects={projects} reload={fetchProjects} canEdit={canEditModule(userRole, "projects")} />
-        ) : tab === "steel" ? (
-          <SteelModule clients={clients} reloadProjects={fetchProjects} vatRegistered={vatRegistered} vatRate={vatRate} onPrint={setPrintTarget} onCreateQuote={createQuoteFromEstimate} projects={projects} canEdit={canEditModule(userRole, "steel")} />
-        ) : tab === "prefab" ? (
-          <PrefabModule clients={clients} reloadProjects={fetchProjects} vatRegistered={vatRegistered} vatRate={vatRate} onPrint={setPrintTarget} onCreateQuote={createQuoteFromEstimate} projects={projects} canEdit={canEditModule(userRole, "prefab")} />
+        ) : tab === "costing" ? (
+          <CostingHub allowed={allowedTabs} sub={costSub} setSub={setCostSub} render={t => t === "steel" ? (
+            <SteelModule clients={clients} reloadProjects={fetchProjects} vatRegistered={vatRegistered} vatRate={vatRate} onPrint={setPrintTarget} onCreateQuote={createQuoteFromEstimate} projects={projects} canEdit={canEditModule(userRole, "steel")} />
+          ) : t === "actuals" ? (
+            <JobCostingModule projects={projects} quotes={quotes} invoices={invoices} canEdit={canEditModule(userRole, "jobcosting")} onPrint={setPrintTarget} onSend={openEmail} userEmail={userEmail} />
+          ) : (
+            <PrefabModule trade={t} clients={clients} reloadProjects={fetchProjects} vatRegistered={vatRegistered} vatRate={vatRate} onPrint={setPrintTarget} onCreateQuote={createQuoteFromEstimate} projects={projects} canEdit={canEditModule(userRole, "prefab")} />
+          )} />
         ) : tab === "hr" ? (
           <HRModule canEdit={canEditModule(userRole, "hr")} addTransaction={addTransaction} onPrint={setPrintTarget} onSend={openEmail} userEmail={userEmail} />
         ) : tab === "branding" ? (
@@ -646,8 +648,6 @@ if (!authChecked) return null;
           <LettersModule clients={clients} canEdit={canEditModule(userRole, "letters")} onPrint={setPrintTarget} onSend={openEmail} companyName={branding.name} />
         ) : tab === "purchasing" ? (
           <PurchasingModule projects={projects} canEdit={canEditModule(userRole, "purchasing")} onPrint={setPrintTarget} onSend={openEmail} userEmail={userEmail} />
-        ) : tab === "jobcosting" ? (
-          <JobCostingModule projects={projects} quotes={quotes} invoices={invoices} canEdit={canEditModule(userRole, "jobcosting")} onPrint={setPrintTarget} onSend={openEmail} userEmail={userEmail} />
         ) : tab === "bank" ? (
           <BankInboxModule onInvoicePaid={async (id, d) => { await supabase.from("invoices").update({ status: "paid", paid_date: d || todayISO() }).eq("id", id); fetchInvoices(); }} projects={projects} quotes={quotes} invoices={invoices} userEmail={userEmail} catsIncome={catsIncome} catsExpense={catsExpense} reloadCategories={fetchCustomCats} reloadTransactions={fetchTransactions} canEdit={canEditModule(userRole, "bank")} />
         ) : tab === "email" ? (
@@ -1074,7 +1074,7 @@ function Header({ saveError, userEmail, userRole, onLogout }) {
           {B.logo && <img src={B.logo} alt="Logo" style={{ height: 44, objectFit: "contain", borderRadius: 6 }} />}
           <div>
             <div className="ledger-serif" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.2, color: COLORS.ink }}>The Ledger</div>
-            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-24 (23 Dec)</div>
+            <div style={{ fontSize: 11, color: COLORS.textMute }}>{B.name || "Company"} · business management · version 2h-25 (31 Dec)</div>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -1718,7 +1718,7 @@ const [form, setForm] = useState({ date: todayISO(), type: "income", method: "ba
 
 
 // ---------- Invoices Tab ----------
-function InvoicesTab({ canImport, onImported, projects, onSend, invoices, addInvoice, updateInvoice, updateInvoiceStatus, updatePaidDate, deleteInvoice, onPrint, clients, addClient }) {
+function InvoicesTab({ projects, onSend, invoices, addInvoice, updateInvoice, updateInvoiceStatus, updatePaidDate, deleteInvoice, onPrint, clients, addClient }) {
   const [openId, setOpenId] = useState(null);
   const [form, setForm] = useState({ client: "", project: "", issueDate: todayISO(), dueDate: todayISO(), status: "unpaid" });
   const [items, setItems] = useState([{ id: uid(), description: "", quantity: 1, unitPrice: "" }]);
@@ -1785,7 +1785,6 @@ function InvoicesTab({ canImport, onImported, projects, onSend, invoices, addInv
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      {canImport && <ShopImportCard invoices={invoices} clients={clients} canEdit={canImport} onDone={onImported} />}
       <Card>
         <SectionTitle>{editingId ? "Edit invoice" : "New invoice"}</SectionTitle>
                 <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
