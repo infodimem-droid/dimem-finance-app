@@ -94,6 +94,16 @@ export default function PrefabModule({ trade = "prefab", vatRegistered, vatRate,
     if (error) { setMsg("Could not create estimate: " + error.message + " — have the Phase 13 and 14 SQL files been run?"); return; }
     setEstimates(l => [fromDb(data), ...l]); setCurId(data.id); setView("edit");
   }
+  async function importNew(secs, fname) {
+    const title = (fname || "Imported BOQ").replace(/\.\w+$/, "");
+    const d = emptyData();
+    d.units.push({ id: pid(), name: title, level: "", qty: 1, secs: secs.map(sc => ({ id: pid(), key: "", name: sc.name, cur: "ZAR", open: false, items: sc.items.map(i => ({ id: pid(), q: i.qty, u: i.unit, desc: i.desc, p: i.rate, on: true, o: false, n: false })) })) });
+    const row = { number: nextPrefabNumber(estimates, TR.prefix), name: title, est_date: todayISO(), data: d, trade };
+    const { data, error } = await supabase.from("prefab_estimates").insert(row).select().single();
+    if (error) { setMsg("Could not import: " + error.message); return; }
+    setEstimates(l => [fromDb(data), ...l]); setCurId(data.id); setView("edit");
+    setMsg(`Tender list imported: ${secs.reduce((a, x) => a + x.items.length, 0)} items in ${secs.length} sections. Now enter your rates (prices) in each section.`);
+  }
   async function newRevision(e) {
     const row = { ...toDb(e), rev: e.rev + 1, status: "Draft", quote_ref: null };
     const { data, error } = await supabase.from("prefab_estimates").insert(row).select().single();
@@ -162,7 +172,7 @@ export default function PrefabModule({ trade = "prefab", vatRegistered, vatRate,
         {cur && view !== "list" && view !== "prices" && <span style={{ fontSize: 12, color: saveState === "error" ? COLORS.rust : COLORS.textMute, marginLeft: 8 }}>{cur.number} · {saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved!" : "Saved"}</span>}
       </div>
       {msg && <Card><div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13 }}><span>{msg}</span><a href="#x" onClick={e => { e.preventDefault(); setMsg(null); }} style={{ color: COLORS.brass }}>Close</a></div></Card>}
-      {view === "list" && <PfList TR={TR} estimates={estimates} effVat={effVat} onNew={createEstimate} onOpen={e => { setCurId(e.id); setView("edit"); }} onRev={newRevision} onDelete={deleteEstimate} onStatus={setStatusDirect} onQuote={makeQuote} onProject={makeProject} projects={projects} canEdit={canEdit} />}
+      {view === "list" && <PfList TR={TR} onImportNew={importNew} estimates={estimates} effVat={effVat} onNew={createEstimate} onOpen={e => { setCurId(e.id); setView("edit"); }} onRev={newRevision} onDelete={deleteEstimate} onStatus={setStatusDirect} onQuote={makeQuote} onProject={makeProject} projects={projects} canEdit={canEdit} />}
       {view === "edit" && cur && <PfEditor TR={TR} est={cur} edit={edit} effVat={effVat} library={library} materials={materials} clients={clients} projects={projects} canEdit={canEdit} onQuote={() => makeQuote(cur)} onProject={() => makeProject(cur)} onPrint={() => onPrint({ type: "prefabBreakdown", payload: { est: cur, vatRate: effVat } })} />}
       {view === "breakdown" && cur && <Card><SectionTitle sub="Internal – shows every price. Do not send to the customer.">Estimate breakdown</SectionTitle><div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}><Button onClick={() => onPrint({ type: "prefabBreakdown", payload: { est: cur, vatRate: effVat } })}>Print / Save as PDF</Button><Button variant="secondary" onClick={() => exportCsv(cur)}>Export CSV (Excel)</Button></div><PrefabBreakdownDoc est={cur} vatRate={effVat} /></Card>}
       {view === "prices" && <PfLibraryEditor TR={TR} library={library} onSave={saveLibrary} canEdit={canEdit} />}
@@ -176,7 +186,7 @@ function exportCsv(est) {
   downloadCSV(`${est.number} estimate.csv`, rows);
 }
 
-function PfList({ TR, estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, onQuote, onProject, projects, canEdit }) {
+function PfList({ TR, onImportNew, estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, onQuote, onProject, projects, canEdit }) {
   const [flt, setFlt] = useState(EMPTY_FILTER);
   const rows = applyFilter(estimates, flt, "date", "client", ["client", "name", "number", "quoteRef"]).map(e => ({ e, t: calcPrefab(e.d, effVat) }));
   const sum = st => rows.filter(r => st.includes(r.e.status)).reduce((s, r) => s + r.t.final, 0);
@@ -189,6 +199,7 @@ function PfList({ TR, estimates, effVat, onNew, onOpen, onRev, onDelete, onStatu
       </div></Card>
       <Card>
         <SectionTitle sub="Estimates are private worksheets. Use “Create quotation” to produce the real quotation in the Quotes tab." right={canEdit && <Button onClick={onNew}>+ New {TR.label.toLowerCase()} estimate</Button>}>{TR.label} estimates</SectionTitle>
+        {canEdit && <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "4px 0 12px", padding: 10, border: `1px dashed ${COLORS.brass}`, borderRadius: 10 }}><span style={{ fontSize: 13 }}><b>Received a tender list / BOQ?</b> Import the Excel or CSV file and it becomes a new estimate – then just add your rates.</span><BoqImportButton label="Import tender list / BOQ" onImport={onImportNew} /></div>}
         <FilterBar f={flt} setF={setFlt} names={estimates.map(e => e.client)} total={estimates.length} shown={rows.length} textPlaceholder="Search client, project or number…" />
         <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr><Th>No.</Th><Th>Project</Th><Th>Client</Th><Th right>Rev</Th><Th>Status</Th><Th right>Total</Th><Th>Quotation</Th><Th>Project</Th><Th></Th></tr></thead>

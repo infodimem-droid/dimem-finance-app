@@ -46,8 +46,9 @@ export function detectColumns(rows) {
 const UNIT_MAP = [[/^(no|nr|ea|each|item|pcs?|pc|number)\.?$/i, "pcs"], [/^m2$|^m²$|^sqm$|^sq\.?m$/i, "m2"], [/^m3$|^m³$|^cum$/i, "m3"], [/^(m|lm|l\.m|mtr|metre|meter)s?\.?$/i, "m"], [/^kg$/i, "kg"], [/^(t|ton|tons|tonne|tonnes)$/i, "t"], [/^(sum|ls|l\/s|lump\s*sum|lot|prov|prov\.? sum|pc sum)$/i, "lot"], [/^set$/i, "set"], [/^(day|days)$/i, "day"], [/^(h|hr|hrs|hour|hours)$/i, "h"], [/^(l|lt|ltr|litre|liter)s?$/i, "l"], [/^box$/i, "box"], [/^pers/i, "pers"]];
 export const normUnit = u => { const s = str(u); if (!s) return "pcs"; for (const [rx, v] of UNIT_MAP) if (rx.test(s)) return v; return "pcs"; };
 
+const isUpper = t => { const L = t.replace(/[^A-Za-z]/g, ""); return L.length >= 3 && t.length <= 100 && (L.replace(/[^A-Z]/g, "").length / L.length) >= 0.7; };
 export function extractSections(rows, hdr, map, fallbackName) {
-  const out = []; let cur = null, lastWasHeading = false;
+  const out = []; let cur = null, note = "";
   const startSec = name => { cur = { name, items: [] }; out.push(cur); };
   const hdrTexts = hdr >= 0 ? new Set(rows[hdr].map(c => str(c).toLowerCase()).filter(Boolean)) : new Set();
   for (let i = hdr + 1; i < rows.length; i++) {
@@ -61,15 +62,19 @@ export function extractSections(rows, hdr, map, fallbackName) {
     const isItem = qty > 0 || (!!unitRaw && !!desc);
     if (isItem) {
       if (!cur) startSec(fallbackName);
-      cur.items.push({ desc: (no ? no + "  " : "") + desc, unit: normUnit(unitRaw), qty: qty || 1, rate });
-      lastWasHeading = false;
+      const label = no && !/^\d+$/.test(no) ? no + "  " : "";
+      cur.items.push({ desc: label + desc + (note ? `  [${note}]` : ""), unit: normUnit(unitRaw), qty: qty || 1, rate });
+      note = "";
+    } else if (isUpper(desc) && !/^(section|bill)\s*no/i.test(desc)) {
+      // CAPITAL-LETTER heading = new section (a heading right after an empty one replaces it)
+      if (cur && !cur.items.length) cur.name = desc; else startSec(desc);
+      note = "";
     } else if (cur && cur.items.length && /^[a-z(]/.test(desc) && !no) {
       cur.items[cur.items.length - 1].desc += " " + desc; // continuation of the previous description
-    } else {
-      const title = (no && !/^\d+(\.\d+)*$/.test(no) ? no + " " : "") + desc;
-      if (cur && !cur.items.length && lastWasHeading) cur.name = cur.name + " – " + title; else startSec(title);
-      lastWasHeading = true;
+    } else if (cur && cur.items.length && desc.length <= 200) {
+      note = desc; // a descriptive line that applies to the next item(s), e.g. "Welded beams in single lengths…"
     }
+    // long preamble / notes before the first item are ignored
   }
   return out.filter(s => s.items.length);
 }

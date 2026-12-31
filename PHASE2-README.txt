@@ -275,3 +275,7 @@ v25 (31 Dec) – PROJECT COSTING
 - Every worksheet has "Import tender list / BOQ" (Excel .xlsx/.xls or CSV). Headings -> sections, rows with a quantity -> items; blank rates stay 0 to be priced.
 - Each worksheet sends to Project and Quotation as before.
 - Run supabase/phase14.sql once (after phase13.sql). New package: xlsx -> run npm install.
+
+v26 (31 Dec)
+- Project Costing: "Received a tender list / BOQ? Import" box now sits at the top of the estimates list of EVERY worksheet (Steel, Prefab, Construction, Electrical, Mechanical). It creates a new estimate from the Excel/CSV file.
+- Better BOQ reading: CAPITAL-LETTER headings become sections, preamble notes are ignored, descriptive lines stay with the items they apply to.

@@ -114,6 +114,16 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
     if (error) { setMsg("Could not create estimate: " + error.message); return; }
     setEstimates(l => [fromDb(data), ...l]); setCurId(data.id); setSecIdx(0); setView("costing");
   }
+  async function importNew(secs, fname) {
+    const SU = { pcs: "Each", m: "Meter", m2: "m²", m3: "Each", kg: "Kg", t: "Ton", set: "Set", lot: "Lump sum", day: "Each", h: "Each", l: "Each", box: "Each", pers: "Each" };
+    const title = (fname || "Imported BOQ").replace(/\.\w+$/, "");
+    const ss = secs.map(sc => { const ns = makeSection(sc.name, settings?.markup ?? 15); ns.cust = sc.items.map(it => ({ desc: it.desc, unit: SU[it.unit] || "Each", qty: it.qty, len: 0, kg: 0, uc: it.rate, galv: false, gr: null })); return ns; });
+    const row = { number: nextEstimateNumber(estimates), name: title, est_date: todayISO(), galv: settings?.galv ?? 14, secs: ss };
+    const { data, error } = await supabase.from("steel_estimates").insert(row).select().single();
+    if (error) { setMsg("Could not import: " + error.message); return; }
+    setEstimates(l => [fromDb(data), ...l]); setCurId(data.id); setSecIdx(0); setView("costing");
+    setMsg(`Tender list imported: ${secs.reduce((a, x) => a + x.items.length, 0)} items in ${secs.length} sections. Each section is a tab – enter your rates in the "Manual materials" table (Unit cost column).`);
+  }
   const missingOld = OLD_ESTIMATES.filter(o => !estimates.some(e => e.number === o.number && e.rev === o.rev));
   async function loadOld() {
     if (!window.confirm(`Add ${missingOld.length} old estimation(s) (Q2026-001 …) to the list?`)) return;
@@ -221,7 +231,7 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
       </div>
       {msg && <div style={{ background: COLORS.greenSoft, border: `1px solid ${COLORS.green}`, borderRadius: 6, padding: "8px 12px", fontSize: 13, display: "flex", justifyContent: "space-between" }}><span>{msg}</span><button onClick={() => setMsg(null)} style={{ border: 0, background: "none", cursor: "pointer" }}>✕</button></div>}
 
-      {view === "list" && <EstimateList onLoadOld={missingOld.length && canEdit ? loadOld : null} oldCount={missingOld.length} estimates={estimates} effVat={effVat} onNew={createEstimate} onOpen={openEst} onRev={newRevision} onDelete={deleteEstimate} onStatus={setStatusDirect} onQuote={makeQuote} onProject={makeProject} projects={projects} canEdit={canEdit} />}
+      {view === "list" && <EstimateList onLoadOld={missingOld.length && canEdit ? loadOld : null} oldCount={missingOld.length} estimates={estimates} effVat={effVat} onNew={createEstimate} onImportNew={importNew} onOpen={openEst} onRev={newRevision} onDelete={deleteEstimate} onStatus={setStatusDirect} onQuote={makeQuote} onProject={makeProject} projects={projects} canEdit={canEdit} />}
       {view === "costing" && cur && <Costing est={cur} sec={sec} secIdx={Math.min(secIdx, cur.secs.length - 1)} setSecIdx={setSecIdx} edit={edit} editSec={editSec} effVat={effVat} materials={materials} projects={projects} settings={settings} canEdit={canEdit} goPrices={() => setView("prices")} onQuote={() => makeQuote(cur)} onProject={() => makeProject(cur)} clients={clients} />}
       {view === "breakdown" && cur && <Breakdown est={cur} effVat={effVat} onPrint={() => onPrint({ type: "steelBreakdown", payload: { est: cur, vatRate: effVat } })} />}
       {view === "prices" && <PriceList materials={materials} onSeed={importSeed} onSave={saveMaterial} onDelete={deleteMaterial} canEdit={canEdit} />}
@@ -231,7 +241,7 @@ export default function SteelModule({ vatRegistered, vatRate, onPrint, onCreateQ
 }
 
 // ---------- Estimate list ----------
-function EstimateList({ onLoadOld, oldCount, estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, onQuote, onProject, projects, canEdit }) {
+function EstimateList({ onImportNew, onLoadOld, oldCount, estimates, effVat, onNew, onOpen, onRev, onDelete, onStatus, onQuote, onProject, projects, canEdit }) {
   const [flt, setFlt] = useState(EMPTY_FILTER);
   const rows = applyFilter(estimates, flt, "date", "client", ["client", "name", "number", "quoteRef"]).map(e => ({ e, t: calcEstimate(e, effVat).t }));
   const sum = (st, k) => rows.filter(r => st.includes(r.e.status)).reduce((s, r) => s + r.t[k], 0);
@@ -248,6 +258,7 @@ function EstimateList({ onLoadOld, oldCount, estimates, effVat, onNew, onOpen, o
       </Card>
       <Card>
         <SectionTitle sub="Estimates are your private worksheets. Use “Create quotation” to produce the real quotation in the Quotes tab." right={canEdit && <div style={{ display: "flex", gap: 8 }}>{onLoadOld && <Button data-testid="load-old" variant="secondary" onClick={onLoadOld}>Load old estimations ({oldCount})</Button>}<Button onClick={onNew}>+ New estimate</Button></div>}>Steel estimates (worksheets)</SectionTitle>
+        {canEdit && <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "4px 0 12px", padding: 10, border: `1px dashed ${COLORS.brass}`, borderRadius: 10 }}><span style={{ fontSize: 13 }}><b>Received a tender list / BOQ?</b> Import the Excel or CSV file and it becomes a new estimate – then just add your rates.</span><BoqImportButton label="Import tender list / BOQ" onImport={onImportNew} /></div>}
         <FilterBar f={flt} setF={setFlt} names={estimates.map(e => e.client)} total={estimates.length} shown={rows.length} textPlaceholder="Search client, project or number…" />
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
