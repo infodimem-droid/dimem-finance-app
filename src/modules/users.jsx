@@ -11,6 +11,7 @@ const ROLES = [
   ["store_controller", "Store controller – stock, assets"],
   ["employee", "Employee – own timesheet and payslips"],
   ["contractor", "Contractor – project list only"],
+  ["kiosk", "Kiosk – the workshop clock phone only"],
 ];
 
 export default function UsersModule({ myId }) {

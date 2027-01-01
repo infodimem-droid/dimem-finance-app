@@ -7,6 +7,7 @@ import { ReportsTab } from "./paydocs.jsx";
 import { leaveBalance } from "./payrollDocs.js";
 import { dayKind, KIND_TAG, splitTimesheet, monthRows, periodDates, periodText, inPeriod, cleanStartDay } from "./overtime.js";
 import { Deductions, dueDeductions } from "./hrDeductions.jsx";
+import ClockTab from "./clock.jsx";
 
 const CATEGORIES = { "Permanent Employee": "Permanent Employee", "Temporary/project-based Employee": "Temporary/project-based Employee", "Casual Employee": "Casual Employee" };
 const PAY_TYPES = { monthly: "Monthly salary", daily: "Daily rate", hourly: "Hourly rate" };
@@ -65,7 +66,7 @@ export default function HRModule({ canEdit, addTransaction, onPrint, onSend, use
 
   const eff = settings || DEFAULT_SETTINGS;
   const holidaySet = useMemo(() => new Set(holidays.map(x => String(x.hdate).slice(0, 10))), [holidays]);
-  const tabs = [["employees", "Employees"], ["leave", "Leave"], ["timesheet", "Timesheets"], ["payroll", "Payroll"], ["deductions", "Deductions"], ["reports", "Reports & SARS"], ["employer", "Employer"], ["settings", "Payroll settings"]];
+  const tabs = [["employees", "Employees"], ["leave", "Leave"], ["timesheet", "Timesheets"], ["clock", "Workshop clock"], ["payroll", "Payroll"], ["deductions", "Deductions"], ["reports", "Reports & SARS"], ["employer", "Employer"], ["settings", "Payroll settings"]];
 
   if (loading) return <Card>Loading HR…</Card>;
   return (
@@ -77,6 +78,7 @@ export default function HRModule({ canEdit, addTransaction, onPrint, onSend, use
       {view === "employees" && <Employees employees={employees} canEdit={canEdit} reload={load} setMsg={setMsg} />}
       {view === "leave" && <Leave employees={employees} leave={leave} canEdit={canEdit} reload={load} setMsg={setMsg} />}
       {view === "timesheet" && <Timesheets employees={employees} sheets={sheets} holidays={holidaySet} projects={projects} settings={eff} canEdit={canEdit} reload={load} setMsg={setMsg} onPrint={onPrint} />}
+      {view === "clock" && <ClockTab employees={employees} canEdit={canEdit} reload={load} setMsg={setMsg} />}
       {view === "payroll" && (openRun
         ? <RunDetail run={runs.find(r => r.id === openRun)} sheets={sheets} holidays={holidaySet} projects={projects} deds={deds} employees={employees} settings={eff} canEdit={canEdit} onBack={() => { setOpenRun(null); load(); }} addTransaction={addTransaction} onPrint={onPrint} onSend={onSend} setMsg={setMsg} reload={load} leaveRecs={leave} />
         : <RunList runs={runs} sheets={sheets} holidays={holidaySet} deds={deds} dedHist={dedHist} employees={employees} settings={eff} canEdit={canEdit} onOpen={setOpenRun} reload={load} setMsg={setMsg} />)}

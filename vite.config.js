@@ -2,11 +2,22 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+// kiosk.html is a second page (workshop clock phone) with its own manifest
+const kioskManifest = () => ({
+  name: 'kiosk-manifest',
+  transformIndexHtml: { order: 'post', handler(html, ctx) {
+    if (!String(ctx.path || ctx.filename || '').includes('kiosk')) return html
+    return html.replace(/<link rel="manifest"[^>]*>/g, m => (m.includes('kiosk') ? m : ''))
+  } },
+})
+
 export default defineConfig({
+  build: { rollupOptions: { input: { main: 'index.html', kiosk: 'kiosk.html' } } },
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: { navigateFallbackDenylist: [/^\/kiosk/] },
       devOptions: {
         enabled: true, // lets the service worker run on localhost during npm run dev, so you can test installability now
       },
@@ -32,5 +43,6 @@ export default defineConfig({
         ],
       },
     }),
+    kioskManifest(),
   ],
 })

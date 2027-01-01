@@ -13,6 +13,7 @@ const ROLE_TABS = {
   workshop_supervisor: ["projects", "jobs", "stock", "assets", "documents", "email"],
   store_controller: ["projects", "stock", "assets", "jobs"],
   contractor: ["projects"],
+  kiosk: [],
   employee: ["mywork", "projects"],
 };
 

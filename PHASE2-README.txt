@@ -279,3 +279,9 @@ v25 (31 Dec) – PROJECT COSTING
 v26 (31 Dec)
 - Project Costing: "Received a tender list / BOQ? Import" box now sits at the top of the estimates list of EVERY worksheet (Steel, Prefab, Construction, Electrical, Mechanical). It creates a new estimate from the Excel/CSV file.
 - Better BOQ reading: CAPITAL-LETTER headings become sections, preamble notes are ignored, descriptive lines stay with the items they apply to.
+
+v27 (1 Jan 2027) – WORKSHOP CLOCK
+- New page /kiosk.html = the clock-in phone (keypad, code, IN/OUT, works offline and syncs later).
+- HR > "Workshop clock": punch codes, lunch length (adjustable), punch log (edit/add), phone set-up steps.
+- Clock-out posts the hours (minus lunch) into the Timesheets automatically (weekday overtime, Saturday, Sunday, public holidays handled).
+- Run supabase/phase15.sql once. Create the kiosk user in Supabase Authentication and give it the role "Kiosk" (Users tab).
