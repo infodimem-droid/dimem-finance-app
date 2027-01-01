@@ -94,6 +94,7 @@ export default function ClockTab({ employees, canEdit, reload, setMsg }) {
               <li>In Supabase → Authentication → Users → <i>Add user</i>: an e-mail and password for the phone (tick “Auto confirm”). Then in the <b>Users</b> tab here set its role to <b>Kiosk</b>.</li>
               <li>On the phone, open Chrome and go to <b className="ledger-mono">{kioskUrl}</b></li>
               <li>Sign in with the kiosk e-mail/password, then Chrome menu ⋮ → <i>Add to Home screen</i> / <i>Install app</i>.</li>
+              <li>Tap the small ⚙ at the bottom of the phone and give it a name (e.g. “Workshop”, “Site Caledon”). You can set up 2 or 3 phones the same way – use the same kiosk login or one each. Punches from any phone go to the same employee and the same timesheet.</li>
               <li>Give each employee a code below, and leave the phone charging on its stand.</li>
             </ol>
           </div>
@@ -135,13 +136,14 @@ export default function ClockTab({ employees, canEdit, reload, setMsg }) {
           <div style={{ minWidth: 200 }}><Label>Employee</Label><select style={inputStyle} value={empF} onChange={e => setEmpF(e.target.value)}><option value="">All</option>{employees.map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}</select></div>
         </div>
         <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr><Th>Date</Th><Th>Employee</Th><Th>Time in</Th><Th>Time out</Th><Th right>Lunch (min)</Th><Th right>Net hours</Th><Th></Th></tr></thead>
+          <thead><tr><Th>Date</Th><Th>Employee</Th><Th>Time in</Th><Th>Time out</Th><Th>Phone</Th><Th right>Lunch (min)</Th><Th right>Net hours</Th><Th></Th></tr></thead>
           <tbody>
             {shown.map(p => (
               <tr key={p.id} style={!p.clock_out && p.work_date !== today ? { background: "rgba(214,69,69,.08)" } : null}>
                 <Td>{p.work_date}</Td><Td>{name(p.employee_id)}{p.source && p.source !== "kiosk" && <span style={{ fontSize: 11, color: COLORS.textMute }}> ({p.source})</span>}</Td>
                 <Td><input type="datetime-local" style={{ ...inputStyle, width: 200, padding: "4px 6px" }} disabled={!canEdit} value={ed(p, "in")} onChange={e => setEd(p, "in", e.target.value)} /></Td>
                 <Td><input type="datetime-local" style={{ ...inputStyle, width: 200, padding: "4px 6px" }} disabled={!canEdit} value={ed(p, "out")} onChange={e => setEd(p, "out", e.target.value)} />{!p.clock_out && <div style={{ fontSize: 11, color: p.work_date === today ? COLORS.green : COLORS.rust }}>{p.work_date === today ? "still in" : "did not clock out – enter the time"}</div>}</Td>
+                <Td><span style={{ fontSize: 12 }}>{p.in_device || "—"}{p.out_device && p.out_device !== p.in_device ? ` → ${p.out_device}` : ""}</span></Td>
                 <Td right><input type="number" style={{ ...inputStyle, width: 70, textAlign: "right", padding: "4px 6px" }} disabled={!canEdit} value={ed(p, "lunch")} onChange={e => setEd(p, "lunch", e.target.value)} /></Td>
                 <Td right><b>{p.hours != null ? Number(p.hours).toFixed(2) : "—"}</b></Td>
                 <Td style={{ whiteSpace: "nowrap" }}>{canEdit && <>{edits[p.id] && <Button style={{ padding: "3px 10px", marginRight: 6 }} onClick={() => saveRow(p)}>Save</Button>}<Button variant="danger" style={{ padding: "3px 10px" }} onClick={() => delRow(p)}>Delete</Button></>}</Td>

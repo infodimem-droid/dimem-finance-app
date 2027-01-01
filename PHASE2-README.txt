@@ -285,3 +285,6 @@ v27 (1 Jan 2027) – WORKSHOP CLOCK
 - HR > "Workshop clock": punch codes, lunch length (adjustable), punch log (edit/add), phone set-up steps.
 - Clock-out posts the hours (minus lunch) into the Timesheets automatically (weekday overtime, Saturday, Sunday, public holidays handled).
 - Run supabase/phase15.sql once. Create the kiosk user in Supabase Authentication and give it the role "Kiosk" (Users tab).
+
+v28 (1 Jan) – several clock phones
+- Each clock phone can be named (tap the small gear on the phone). The punch log shows which phone was used for IN and OUT. Run supabase/phase16.sql once (after phase15.sql).

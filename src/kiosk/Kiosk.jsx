@@ -3,7 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 
 // The kiosk has its own login session (separate from the Ledger) so both can be used in the same browser.
 const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, { auth: { storageKey: "dimem-kiosk-auth", persistSession: true, autoRefreshToken: true } });
-const QKEY = "dimem-kiosk-queue";
+const QKEY = "dimem-kiosk-queue", DKEY = "dimem-kiosk-device";
+const getDevice = () => { try { return localStorage.getItem(DKEY) || ""; } catch { return ""; } };
 const loadQ = () => { try { return JSON.parse(localStorage.getItem(QKEY) || "[]"); } catch { return []; } };
 const saveQ = q => { try { localStorage.setItem(QKEY, JSON.stringify(q)); } catch {} };
 const isNetErr = e => !e || /fetch|network|load failed|timeout/i.test(String(e.message || e));
@@ -49,6 +50,7 @@ export default function Kiosk() {
   const [result, setResult] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [qn, setQn] = useState(loadQ().length);
+  const [dev, setDev] = useState(getDevice());
   const timer = useRef(null);
   const now = useNow();
 
@@ -74,7 +76,7 @@ export default function Kiosk() {
     let q = loadQ(); if (!q.length || !navigator.onLine) return;
     const rest = [];
     for (let i = 0; i < q.length; i++) {
-      const { error } = await sb.rpc("clock_punch", { p_pin: q[i].pin, p_at: q[i].at });
+      const { error } = await sb.rpc("clock_punch", { p_pin: q[i].pin, p_at: q[i].at, p_device: q[i].dev || null });
       if (error && isNetErr(error)) { rest.push(...q.slice(i)); break; }
     }
     saveQ(rest); setQn(rest.length);
@@ -94,7 +96,7 @@ export default function Kiosk() {
     setBusy(true);
     const code = pin, at = new Date().toISOString();
     try {
-      const { data, error } = await sb.rpc("clock_punch", { p_pin: code });
+      const { data, error } = await sb.rpc("clock_punch", { p_pin: code, p_device: getDevice() || null });
       if (error) throw error;
       const hr = now.getHours(), greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
       if (data.status === "in") show({ color: GREEN, big: "CLOCKED IN", name: `${greet}, ${data.name}`, sub: `Time in: ${data.time}${data.missed_out ? "\nYou did not clock out last time – please tell the office." : ""}` });
@@ -103,7 +105,7 @@ export default function Kiosk() {
       else if (data.status === "locked") show({ color: RED, big: "TOO MANY TRIES", sub: "Wait 2 minutes and try again." });
       else show({ color: RED, big: "WRONG CODE", sub: "Please try again." , ms: 3000 });
     } catch (e) {
-      if (isNetErr(e)) { const q = loadQ(); q.push({ pin: code, at }); saveQ(q); setQn(q.length); show({ color: AMBER, big: "SAVED", name: "No signal", sub: `Your punch was saved at ${pad(now.getHours())}:${pad(now.getMinutes())} on this phone\nand will be sent when the signal is back.`, ms: 6000 }); }
+      if (isNetErr(e)) { const q = loadQ(); q.push({ pin: code, at, dev: getDevice() }); saveQ(q); setQn(q.length); show({ color: AMBER, big: "SAVED", name: "No signal", sub: `Your punch was saved at ${pad(now.getHours())}:${pad(now.getMinutes())} on this phone\nand will be sent when the signal is back.`, ms: 6000 }); }
       else show({ color: RED, big: "ERROR", sub: String(e.message || e) + "\nTell the office.", ms: 8000 });
     }
     setPin(""); setBusy(false);
@@ -128,7 +130,8 @@ export default function Kiosk() {
       <div className="foot">
         <span className="pill" style={{ background: online ? "#17472b" : "#5b4300", color: online ? "#6ee7a0" : "#ffd45e" }}>{online ? "● Online" : "● Offline"}</span>
         {qn > 0 && <span className="pill" style={{ background: "#5b4300", color: "#ffd45e" }}>{qn} waiting to send</span>}
-        <a href="#" onClick={e => { e.preventDefault(); if (window.confirm("Log this phone out of the clock?")) sb.auth.signOut(); }} style={{ color: "#666", textDecoration: "none" }}>⚙</a>
+        <a href="#" onClick={e => { e.preventDefault(); const n = window.prompt("Name of this phone / place (e.g. Workshop, Site Caledon). Leave empty to keep.\nType LOGOUT to log this phone out.", getDevice()); if (n === null) return; if (n.trim().toUpperCase() === "LOGOUT") { sb.auth.signOut(); return; } try { if (n.trim()) localStorage.setItem(DKEY, n.trim()); } catch {} setDev(getDevice()); }} style={{ color: "#666", textDecoration: "none" }}>⚙</a>
+        {dev && <span>{dev}</span>}
       </div>
       {result && <div className="status" style={{ background: result.color }} onClick={() => setResult(null)}>
         <div className="big">{result.big}</div>
