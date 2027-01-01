@@ -288,3 +288,11 @@ v27 (1 Jan 2027) – WORKSHOP CLOCK
 
 v28 (1 Jan) – several clock phones
 - Each clock phone can be named (tap the small gear on the phone). The punch log shows which phone was used for IN and OUT. Run supabase/phase16.sql once (after phase15.sql).
+
+phase17.sql (no new app version): allows the role "kiosk" in the profiles table.
+
+v29 (1 Jan) – PHOTO CHECK on the clock phone
+- The phone takes a photo at every clock-in/out (front camera). "No photo, no clock-in" can be switched on/off in HR > Workshop clock > Photo check.
+- Photos are stored privately in The Ledger (Supabase Storage bucket clock-photos) and shown next to each punch; WhatsApp button sends a private link to the number set there.
+- Photos are deleted automatically after N days (default 45) when the Clock tab is opened.
+- Offline: punch and photo wait on the phone and are sent later. Run supabase/phase18.sql once.

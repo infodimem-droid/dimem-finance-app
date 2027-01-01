@@ -10,7 +10,9 @@ const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d
 
 // HR > Workshop clock: punch codes, lunch setting, log of punches (they feed the timesheets automatically).
 export default function ClockTab({ employees, canEdit, reload, setMsg }) {
-  const [settings, setSettings] = useState({ lunch_minutes: 60, lunch_after_hours: 4.5, min_gap_minutes: 2 });
+  const [settings, setSettings] = useState({ lunch_minutes: 60, lunch_after_hours: 4.5, min_gap_minutes: 2, require_photo: true, photo_days: 45, whatsapp_number: "" });
+  const [urls, setUrls] = useState({});
+  const [big, setBig] = useState(null);
   const [punches, setPunches] = useState([]);
   const [from, setFrom] = useState(addDays(todayISO(), -13));
   const [to, setTo] = useState(todayISO());
@@ -26,8 +28,22 @@ export default function ClockTab({ employees, canEdit, reload, setMsg }) {
     if (s.error) setMsg("Workshop clock tables not found – has the Phase 15 SQL been run? (" + s.error.message + ")");
     else if (s.data) setSettings(s.data);
     const p = await supabase.from("time_punches").select("*").gte("work_date", from).lte("work_date", to).order("clock_in", { ascending: false });
-    if (!p.error) setPunches(p.data || []);
+    if (!p.error) {
+      setPunches(p.data || []);
+      const paths = [...new Set((p.data || []).flatMap(x => [x.in_photo, x.out_photo]).filter(Boolean))];
+      if (paths.length) { const r = await supabase.storage.from("clock-photos").createSignedUrls(paths, 7 * 24 * 3600); setUrls(Object.fromEntries((r.data || []).filter(x => x.signedUrl).map(x => [x.path, x.signedUrl]))); } else setUrls({});
+    }
     setEdits({});
+    purgeOld(s.data?.photo_days ?? 45);
+  }
+  async function purgeOld(days) { // photos older than the retention period are deleted automatically
+    if (!canEdit || !(days > 0)) return;
+    const cutoff = addDays(todayISO(), -Math.round(days));
+    const old = await supabase.from("time_punches").select("id,in_photo,out_photo").lt("work_date", cutoff).or("in_photo.not.is.null,out_photo.not.is.null").limit(200);
+    if (old.error || !old.data?.length) return;
+    const paths = old.data.flatMap(x => [x.in_photo, x.out_photo]).filter(Boolean);
+    if (paths.length) await supabase.storage.from("clock-photos").remove(paths);
+    await supabase.from("time_punches").update({ in_photo: null, out_photo: null }).in("id", old.data.map(x => x.id));
   }
   useEffect(() => { load(); }, [from, to]);
   useEffect(() => { setPins(Object.fromEntries(employees.map(e => [e.id, e.punch_pin || ""]))); }, [employees]);
@@ -38,7 +54,7 @@ export default function ClockTab({ employees, canEdit, reload, setMsg }) {
   const inNow = punches.filter(p => p.work_date === today && !p.clock_out);
 
   async function saveSettings() {
-    const { error } = await supabase.from("clock_settings").upsert({ id: 1, lunch_minutes: Math.round(+settings.lunch_minutes || 0), lunch_after_hours: +settings.lunch_after_hours || 0, min_gap_minutes: Math.round(+settings.min_gap_minutes || 0), updated_at: new Date().toISOString() });
+    const { error } = await supabase.from("clock_settings").upsert({ id: 1, lunch_minutes: Math.round(+settings.lunch_minutes || 0), lunch_after_hours: +settings.lunch_after_hours || 0, min_gap_minutes: Math.round(+settings.min_gap_minutes || 0), require_photo: !!settings.require_photo, photo_days: Math.max(1, Math.round(+settings.photo_days || 45)), whatsapp_number: String(settings.whatsapp_number || "").replace(/[^\d]/g, ""), updated_at: new Date().toISOString() });
     setMsg(error ? "Save failed: " + error.message : "Clock settings saved. They apply to punches made from now on; earlier punches keep the lunch they were made with (you can edit a punch below).");
   }
   const genPin = id => {
@@ -83,8 +99,20 @@ export default function ClockTab({ employees, canEdit, reload, setMsg }) {
     setMsg(error ? "Could not add: " + error.message : "Punch added."); setManual({ employee_id: "", inn: "", out: "" }); load();
   }
 
+  const wa = (p, k, u) => {
+    const num = String(settings.whatsapp_number || "").replace(/\D/g, "");
+    const txt = `DiMEM clock – ${name(p.employee_id)} – ${k.toUpperCase()} ${hm(k === "in" ? p.clock_in : p.clock_out)} on ${p.work_date}${p.in_device ? " (" + p.in_device + ")" : ""}\nPhoto: ${u}`;
+    window.open(`https://wa.me/${num}?text=${encodeURIComponent(txt)}`, "_blank");
+  };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {big && (
+        <div onClick={() => setBig(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.8)", zIndex: 50, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12 }}>
+          <img src={big.u} alt="" style={{ maxWidth: "90vw", maxHeight: "70vh", borderRadius: 10 }} />
+          <div style={{ color: "#fff", fontSize: 14 }}>{name(big.p.employee_id)} · {big.k.toUpperCase()} {hm(big.k === "in" ? big.p.clock_in : big.p.clock_out)} · {big.p.work_date}</div>
+          <Button onClick={e => { e.stopPropagation(); wa(big.p, big.k, big.u); }}>Send on WhatsApp</Button>
+        </div>
+      )}
       <Card>
         <SectionTitle sub="The phone in the workshop. Employees type their code to clock in and out; the hours (minus lunch) go straight into the Timesheets.">Workshop clock (phone)</SectionTitle>
         <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-start" }}>
@@ -117,6 +145,17 @@ export default function ClockTab({ employees, canEdit, reload, setMsg }) {
       </Card>
 
       <Card>
+        <SectionTitle sub="The phone takes a photo of the person at every clock-in and clock-out, so nobody can clock for a colleague.">Photo check</SectionTitle>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, flex: "1 1 260px" }}><input type="checkbox" disabled={!canEdit} checked={!!settings.require_photo} onChange={e => setSettings({ ...settings, require_photo: e.target.checked })} />No photo, no clock-in (the phone refuses if the camera is blocked)</label>
+          <div style={{ flex: "0 0 190px" }}><Label>Delete photos after (days)</Label><input type="number" min="1" style={inputStyle} disabled={!canEdit} value={settings.photo_days} onChange={e => setSettings({ ...settings, photo_days: e.target.value })} /></div>
+          <div style={{ flex: "0 0 240px" }}><Label>WhatsApp number (e.g. 27821234567)</Label><input style={inputStyle} disabled={!canEdit} value={settings.whatsapp_number || ""} onChange={e => setSettings({ ...settings, whatsapp_number: e.target.value })} /></div>
+          {canEdit && <Button onClick={saveSettings}>Save</Button>}
+        </div>
+        <div style={{ fontSize: 12, color: COLORS.textMute, marginTop: 6 }}>Photos are kept privately in The Ledger and shown next to each punch below. A dark photo (camera covered) is flagged. “WhatsApp” on a punch opens WhatsApp with a private link to the photo, ready to send to the number above.</div>
+      </Card>
+
+      <Card>
         <SectionTitle sub="Each code must be different (4 digits recommended). Employees with no code cannot clock in." right={canEdit && <Button onClick={savePins}>Save codes</Button>}>Punch codes</SectionTitle>
         <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr><Th>Employee</Th><Th>Code</Th><Th></Th></tr></thead>
@@ -136,13 +175,14 @@ export default function ClockTab({ employees, canEdit, reload, setMsg }) {
           <div style={{ minWidth: 200 }}><Label>Employee</Label><select style={inputStyle} value={empF} onChange={e => setEmpF(e.target.value)}><option value="">All</option>{employees.map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}</select></div>
         </div>
         <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr><Th>Date</Th><Th>Employee</Th><Th>Time in</Th><Th>Time out</Th><Th>Phone</Th><Th right>Lunch (min)</Th><Th right>Net hours</Th><Th></Th></tr></thead>
+          <thead><tr><Th>Date</Th><Th>Employee</Th><Th>Time in</Th><Th>Time out</Th><Th>Photos</Th><Th>Phone</Th><Th right>Lunch (min)</Th><Th right>Net hours</Th><Th></Th></tr></thead>
           <tbody>
             {shown.map(p => (
               <tr key={p.id} style={!p.clock_out && p.work_date !== today ? { background: "rgba(214,69,69,.08)" } : null}>
                 <Td>{p.work_date}</Td><Td>{name(p.employee_id)}{p.source && p.source !== "kiosk" && <span style={{ fontSize: 11, color: COLORS.textMute }}> ({p.source})</span>}</Td>
                 <Td><input type="datetime-local" style={{ ...inputStyle, width: 200, padding: "4px 6px" }} disabled={!canEdit} value={ed(p, "in")} onChange={e => setEd(p, "in", e.target.value)} /></Td>
                 <Td><input type="datetime-local" style={{ ...inputStyle, width: 200, padding: "4px 6px" }} disabled={!canEdit} value={ed(p, "out")} onChange={e => setEd(p, "out", e.target.value)} />{!p.clock_out && <div style={{ fontSize: 11, color: p.work_date === today ? COLORS.green : COLORS.rust }}>{p.work_date === today ? "still in" : "did not clock out – enter the time"}</div>}</Td>
+                <Td>{["in", "out"].map(k => { const path = p[k + "_photo"], u = path && urls[path]; return u ? <img key={k} src={u} alt={k} title={k.toUpperCase()} onClick={() => setBig({ u, p, k })} style={{ width: 46, height: 46, objectFit: "cover", borderRadius: 6, marginRight: 4, cursor: "pointer", border: `1px solid ${COLORS.line}` }} /> : <span key={k} style={{ fontSize: 11, color: (k === "in" || p.clock_out) ? COLORS.rust : COLORS.textMute, marginRight: 6 }}>{k === "out" && !p.clock_out ? "" : `no ${k} photo`}</span>; })}{p.photo_flag && <div style={{ fontSize: 11, color: COLORS.rust }}>⚠ {p.photo_flag}</div>}</Td>
                 <Td><span style={{ fontSize: 12 }}>{p.in_device || "—"}{p.out_device && p.out_device !== p.in_device ? ` → ${p.out_device}` : ""}</span></Td>
                 <Td right><input type="number" style={{ ...inputStyle, width: 70, textAlign: "right", padding: "4px 6px" }} disabled={!canEdit} value={ed(p, "lunch")} onChange={e => setEd(p, "lunch", e.target.value)} /></Td>
                 <Td right><b>{p.hours != null ? Number(p.hours).toFixed(2) : "—"}</b></Td>
