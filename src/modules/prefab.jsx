@@ -4,6 +4,7 @@ import { FilterBar, EMPTY_FILTER, applyFilter, COLORS, Card, SectionTitle, StatB
 import { EST_STATUSES } from "./steelCalc.js";
 import { searchMaterials } from "./steelCalc.js";
 import { LIB } from "../data/prefabLibrary.js";
+import { EL_LIB, HVAC_LIB } from "../data/tradeLibraries.js";
 import BoqImportButton from "./boqImport.jsx";
 import {
   PRESETS, PF_UNITS, PF_CURS, PF_LEVELS, DEFAULT_RATES, pfUnitLabel, emptyData, makeUnit, libToSection, blankSection, blankLine, steelToLine,
@@ -15,13 +16,15 @@ export const TRADES = {
   construction: { prefix: "CN", sid: 2, label: "Construction (brickwork)", bill: true },
   electrical: { prefix: "EL", sid: 3, label: "Electrical", bill: true },
   mechanical: { prefix: "ME", sid: 4, label: "Mechanical", bill: true },
+  hvac: { prefix: "AC", sid: 5, label: "Air con & Refrigeration", bill: true },
 };
 const numStyle = { ...inputStyle, width: 90, textAlign: "right", padding: "5px 6px" };
 const txtStyle = { ...inputStyle, minWidth: 220, padding: "5px 6px" };
 const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
 const STATUS_COLOR = { Draft: COLORS.textMute, Sent: COLORS.brass, Approved: COLORS.green, Completed: COLORS.ink };
 
-export const defaultLibrary = () => Object.entries(LIB).map(([key, v]) => ({ key, name_en: v.en, name_fr: v.fr, items: v.it.map(a => [...a]) }));
+export const defaultLibrary = (trade = "prefab") => trade === "electrical" ? JSON.parse(JSON.stringify(EL_LIB)) : trade === "hvac" ? JSON.parse(JSON.stringify(HVAC_LIB))
+  : Object.entries(LIB).map(([key, v]) => ({ key, name_en: v.en, name_fr: v.fr, items: v.it.map(a => [...a]) }));
 
 function fromDb(r) {
   const d = { ...emptyData(), ...(r.data || {}) };
@@ -40,7 +43,7 @@ export default function PrefabModule({ trade = "prefab", vatRegistered, vatRate,
   const [materials, setMaterials] = useState([]);
   const [settings, setSettings] = useState(null);
   const TR = TRADES[trade] || TRADES.prefab;
-  const [library, setLibrary] = useState(trade === "prefab" ? defaultLibrary() : []);
+  const [library, setLibrary] = useState(defaultLibrary(trade));
   const [curId, setCurId] = useState(null);
   const [view, setView] = useState("list");
   const [saveState, setSaveState] = useState("saved");
@@ -445,7 +448,7 @@ function PfLibraryEditor({ TR, library, onSave, canEdit }) {
         <F label="French name"><input style={inputStyle} disabled={!canEdit} value={sec.name_fr} onChange={e => upd(s => { s.name_fr = e.target.value; })} /></F>
         {canEdit && <Button disabled={!changed} onClick={() => { onSave(lib); setChanged(false); }}>Save price list</Button>}
         {canEdit && <Button variant="secondary" onClick={() => { const name = window.prompt("Name of the new section:"); if (!name) return; const key = "c" + pid(); setLib(l => [...l, { key, name_en: name, name_fr: name, items: [] }]); setK(key); setChanged(true); }}>+ New section</Button>}
-        {canEdit && TR.prefix === "PF" && <Button variant="secondary" onClick={() => { if (window.confirm("Reset the whole price list to the original DiMEM/Integral Tech prices? Your changes will be lost.")) { setLib(defaultLibrary()); setChanged(true); } }}>Reset to original</Button>}
+        {canEdit && ["PF","EL","AC"].includes(TR.prefix) && <Button variant="secondary" onClick={() => { if (window.confirm("Reset the whole price list to the original starting prices? Your changes will be lost.")) { setLib(defaultLibrary({ PF: "prefab", EL: "electrical", AC: "hvac" }[TR.prefix])); setChanged(true); } }}>Reset to original</Button>}
       </div>
       <div style={{ height: 10 }} />
       <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -458,14 +461,14 @@ function PfLibraryEditor({ TR, library, onSave, canEdit }) {
               <Td right><input type="number" step="any" style={{ ...numStyle, width: 70 }} disabled={!canEdit} value={a[0]} onChange={e => setIt(i, 0, e.target.value === "" ? "" : parseFloat(e.target.value))} /></Td>
               <Td><select disabled={!canEdit} style={{ ...inputStyle, width: 80, padding: "5px 4px" }} value={a[1]} onChange={e => setIt(i, 1, e.target.value)}>{PF_UNITS.map(x => <option key={x} value={x}>{pfUnitLabel(x)}</option>)}</select></Td>
               <Td right><input type="number" step="any" style={numStyle} disabled={!canEdit} value={a[4]} onChange={e => setIt(i, 4, e.target.value === "" ? "" : parseFloat(e.target.value))} /></Td>
-              <Td><input style={{ ...inputStyle, width: 60, padding: "5px 6px" }} disabled={!canEdit} value={a[5] || ""} title="o = optional, s = scales with unit size, n = indicative price" onChange={e => setIt(i, 5, e.target.value.replace(/[^osn]/g, ""))} /></Td>
+              <Td><input style={{ ...inputStyle, width: 60, padding: "5px 6px" }} disabled={!canEdit} value={a[5] || ""} title="o = optional, s = scales with unit size, n = indicative price, q = price to be quoted" onChange={e => setIt(i, 5, e.target.value.replace(/[^osnq]/g, ""))} /></Td>
               <Td>{canEdit && <button onClick={() => upd(s => { s.items.splice(i, 1); })} style={{ border: 0, background: "none", cursor: "pointer", color: COLORS.rust, fontSize: 16 }}>✕</button>}</Td>
             </tr>
           ))}
         </tbody>
       </table></div>
       {canEdit && <div style={{ marginTop: 10 }}><Button variant="secondary" onClick={() => upd(s => { s.items.push([1, "pcs", "", "", 0, ""]); })}>+ Add item</Button></div>}
-      <div style={{ fontSize: 11, color: COLORS.textMute, marginTop: 8 }}>Flags: o = optional item · s = quantity scales with the unit size · n = indicative price.</div>
+      <div style={{ fontSize: 11, color: COLORS.textMute, marginTop: 8 }}>Flags: o = optional item · s = quantity scales with the unit size · n = indicative price · q = price to be quoted (enter it when you get the supplier quote).</div>
     </Card>
   );
 }

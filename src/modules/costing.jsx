@@ -7,6 +7,7 @@ const SUBS = [
   { id: "construction", label: "Construction", need: "prefab" },
   { id: "electrical", label: "Electrical", need: "prefab" },
   { id: "mechanical", label: "Mechanical", need: "prefab" },
+  { id: "hvac", label: "Air con & Refrigeration", need: "prefab" },
   { id: "actuals", label: "Actual job costs", need: "jobcosting" },
 ];
 const pill = on => ({ border: `1px solid ${on ? COLORS.brass : COLORS.line}`, background: on ? COLORS.brass : "transparent", color: on ? COLORS.onAccent : COLORS.ink, borderRadius: 18, padding: "7px 18px", fontSize: 14, fontWeight: 700, cursor: "pointer" });

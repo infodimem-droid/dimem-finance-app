@@ -296,3 +296,6 @@ v29 (1 Jan) – PHOTO CHECK on the clock phone
 - Photos are stored privately in The Ledger (Supabase Storage bucket clock-photos) and shown next to each punch; WhatsApp button sends a private link to the number set there.
 - Photos are deleted automatically after N days (default 45) when the Clock tab is opened.
 - Offline: punch and photo wait on the phone and are sent later. Run supabase/phase18.sql once.
+
+
+v30 - Electrical and Air con & Refrigeration price lists (starting prices, all editable, "q" = price to be quoted). New Project Costing button "Air con & Refrigeration". Run supabase/phase19.sql.

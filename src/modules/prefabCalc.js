@@ -3,7 +3,7 @@ import { PRESETS } from "../data/prefabLibrary.js";
 export { PRESETS };
 
 const n = v => Number(v) || 0;
-export const PF_UNITS = ["pcs", "m", "m2", "m3", "box", "kg", "t", "set", "lot", "day", "h", "l", "pers"];
+export const PF_UNITS = ["pcs", "m", "m2", "m3", "box", "kg", "t", "set", "lot", "day", "h", "l", "pers", "roll", "pack"];
 export const PF_UNIT_LABEL = { m2: "m²", m3: "m³", h: "h", l: "L", pers: "pers." };
 export const PF_CURS = { ZAR: { sym: "R", dec: 2 }, USD: { sym: "$", dec: 2 }, EUR: { sym: "€", dec: 2 }, CDF: { sym: "FC", dec: 0 } };
 export const PF_LEVELS = { "": "—", g: "Ground floor", f1: "1st floor", f2: "2nd floor", f3: "3rd floor", f4: "4th floor", adj: "Adjacent house", annex: "Annex", roof: "Roof level" };
@@ -19,7 +19,7 @@ export function libItemToLine(a, lang, scale) {
   const [q, u, fr, en, p, fl = ""] = a;
   let qq = q;
   if (fl.includes("s") && scale && scale !== 1) qq = ["m", "m2", "m3", "kg", "l", "h"].includes(u) ? Math.round(q * scale * 10) / 10 : Math.ceil(q * scale);
-  return { id: pid(), q: qq, u, desc: lang === "fr" ? fr : en, p, on: true, o: fl.includes("o"), n: fl.includes("n") };
+  return { id: pid(), q: qq, u, desc: (lang === "fr" ? fr : en) + (fl.includes("q") ? (lang === "fr" ? " [prix sur demande]" : " [price to be quoted]") : ""), p, on: true, o: fl.includes("o"), n: fl.includes("n") };
 }
 export function libToSection(lib, lang, scale, cur) {
   return { id: pid(), key: lib.key || "", name: lang === "fr" ? (lib.name_fr || lib.fr) : (lib.name_en || lib.en), cur: cur || "ZAR", open: true, items: (lib.items || lib.it).map(a => libItemToLine(a, lang, scale)) };
